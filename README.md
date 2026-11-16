@@ -199,3 +199,30 @@ app/src/main/res/
 - Low-battery warning
 - In-app controller tester
 - Formal Steam Input / game / emulator compatibility test coverage
+
+
+## Known limits
+
+- **HID may not work on some phones.** The Bluetooth HID *device* profile is part of Android, but
+  vendors sometimes ship it missing or broken, and there is no way to test before installing. When
+  the profile is unavailable the pill turns grey and the app says so instead of pretending.
+- **Battery managers on some brands kill background services.** The app cannot stop that; its
+  Settings screen has a short note and a button that opens this app's battery setting.
+- **The floating pill is portrait only.** It is never drawn when the screen is wider than it is
+  tall, so it does not appear on tablets or unfolded foldables.
+- **The host type is guessed from the paired device's Bluetooth name.** If the guess is wrong, pick
+  the host type by hand in Settings; a manual choice is never overwritten.
+- **English only.** All text is English; there is no translation layer.
+
+## Known issues
+
+- **Tablet to PC HID does not connect** (tested on a Lenovo tablet, Android 15): the app reaches
+  CONNECTING and then DISCONNECTED after 10 s. The Windows side had no HID service record cached
+  for that tablet, which points at the tablet having been paired *before* the app registered HID.
+  Workaround: remove the tablet from the PC's Bluetooth devices, then pair again with the app open
+  and HID on.
+- **The grey Unsupported pill state has never been produced on real hardware.** It is covered by
+  a unit test on the colour mapping, not by a device.
+- **The widget's tap path was never exercised by a literal home-screen tap** in this build. The tap
+  opens a transparent activity that starts the service from a foreground context; the Settings
+  switch uses the same start path and is verified.

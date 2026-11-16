@@ -28,6 +28,16 @@ read_gamepad.ps1
 sc*.png
 ui.xml
 
+# Device-inspection scratch: uiautomator dumps and adb loops used while chasing bugs.
+# Kept on disk for reference, never committed.
+c[0-9]*.xml
+p[0-9]*.xml
+tablet*.xml
+ui*.xml
+loop*
+abhi-os-api-gadgets-prompt.md
+browser-apis.md
+
 # Gradle/Kotlin daemon state (generated)
 .kotlin/
 gradle/gradle-daemon-jvm.properties
