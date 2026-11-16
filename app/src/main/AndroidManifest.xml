@@ -69,5 +69,27 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="floating touchpad overlay" />
         </service>
+        <!--
+          Step 2 of the NotchPad plan: the same toggle the Settings switch provides, one tap from
+          the home screen. exported=false — only the system and this app deliver to it.
+        -->
+        <receiver android:name=".IslandWidgetProvider" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/island_widget_info" />
+        </receiver>
+        <!--
+          The widget's tap target. Transparent, instant, invisible in recents: it only exists so
+          the service start happens from a foreground activity, which every ROM allows.
+        -->
+        <activity
+            android:name=".NotchPadWidgetToggleActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>
