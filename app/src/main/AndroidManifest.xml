@@ -3,6 +3,15 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
+      Device filtering, stated rather than implied. Bluetooth is genuinely required: without an
+      adapter the HID device cannot exist, and the app would open only to say so. A touchscreen
+      is not required on paper (a mouse can drive the pad), so declaring it optional keeps the
+      package available to devices Play would otherwise filter out.
+    -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!--
       Bluetooth, split by API level. On Android 12+ the two runtime permissions below cover
       everything. On Android 8-11 those names do not exist, so without the legacy pair the app
       would fail every permission check and never register the HID device — despite the
