@@ -72,6 +72,10 @@ class MainActivity : ComponentActivity() {
     /** The master HID switch. Off unregisters the HID device and stops the service. */
     private var hidEnabled by mutableStateOf(true)
 
+    /** The floating island: on only when the pref is on *and* the overlay permission is held. */
+    private var islandSwitchOn by mutableStateOf(false)
+    private var overlayGranted by mutableStateOf(false)
+
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
             // Only the Bluetooth grants gate the app: a refused notification permission must
@@ -135,6 +139,44 @@ class MainActivity : ComponentActivity() {
         ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
     }
 
+    /**
+     * Flipping the island switch. Without the overlay permission there is nothing honest to
+     * switch on, so the switch opens the system grant screen and stays off until the user comes
+     * back and grants it.
+     */
+    private fun updateIslandMouse(on: Boolean) {
+        overlayGranted = Settings.canDrawOverlays(this)
+        if (on && !overlayGranted) {
+            Log.i("HidGamepad", "activity: island needs the overlay permission")
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+            )
+            return
+        }
+        setIslandMouse(this, on)
+        islandSwitchOn = islandMouseOn(this)
+    }
+
+    /**
+     * Brings the island in line with what is stored and what the system allows. Runs on every
+     * resume, so a permission revoked in system settings cannot leave the switch reading ON.
+     */
+    private fun reconcileIslandMouse() {
+        overlayGranted = Settings.canDrawOverlays(this)
+        val stored = islandMouseStored(this)
+        if (stored && overlayGranted) {
+            IslandMouseService.start(this)
+        } else {
+            IslandMouseService.stop(this)
+            if (stored) {
+                // Permission was revoked: stop lying about the switch.
+                getSharedPreferences("hid_gamepad", MODE_PRIVATE)
+                    .edit().putBoolean(IslandMouseService.KEY_ON, false).apply()
+            }
+        }
+        islandSwitchOn = islandMouseEnabled(stored, overlayGranted)
+    }
+
     private fun readHidEnabled(): Boolean {
         val prefs = getSharedPreferences("hid_gamepad", MODE_PRIVATE)
         val stored = if (prefs.contains("hid_enabled")) prefs.getBoolean("hid_enabled", true) else null
@@ -159,6 +201,8 @@ class MainActivity : ComponentActivity() {
             1.0f,
         )
         hidEnabled = readHidEnabled()
+        overlayGranted = Settings.canDrawOverlays(this)
+        islandSwitchOn = islandMouseOn(this)
 
         val btFilter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -224,6 +268,9 @@ class MainActivity : ComponentActivity() {
                         onConfirmRepair = { manager.confirmRepaired() },
                         hidEnabled = hidEnabled,
                         onHidEnabledChange = { updateHidEnabled(it) },
+                        islandMouseOn = islandSwitchOn,
+                        islandMousePermission = overlayGranted,
+                        onIslandMouseChange = { updateIslandMouse(it) },
                         capsLockLed = capsLockLed,
                     )
                 } else {
@@ -258,6 +305,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        reconcileIslandMouse()
         val granted = hasRequiredPermissions()
         if (granted != permissionsGranted) permissionsGranted = granted
         if (!granted) {

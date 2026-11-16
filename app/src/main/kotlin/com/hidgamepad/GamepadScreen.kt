@@ -194,6 +194,10 @@ fun GamepadScreen(
     onConfirmRepair: () -> Unit = {},
     hidEnabled: Boolean = true,
     onHidEnabledChange: (Boolean) -> Unit = {},
+    /** The floating island: real switch position, overlay permission held, and the toggle. */
+    islandMouseOn: Boolean = false,
+    islandMousePermission: Boolean = true,
+    onIslandMouseChange: (Boolean) -> Unit = {},
     /** True while the host has its Caps Lock LED on (from the host's LED output report). */
     capsLockLed: Boolean = false,
 ) {
@@ -698,6 +702,9 @@ fun GamepadScreen(
                 onConfirmRepair = onConfirmRepair,
                 hidEnabled = hidEnabled,
                 onHidEnabledChange = onHidEnabledChange,
+                islandMouseOn = islandMouseOn,
+                islandMousePermission = islandMousePermission,
+                onIslandMouseChange = onIslandMouseChange,
                 onHaptics = onHapticsChange,
                 onHapticsStrength = onHapticsStrengthChange,
                 onTilt = { enabled ->
@@ -1118,6 +1125,9 @@ private fun SettingsPanel(
     onConfirmRepair: () -> Unit,
     hidEnabled: Boolean,
     onHidEnabledChange: (Boolean) -> Unit,
+    islandMouseOn: Boolean = false,
+    islandMousePermission: Boolean = true,
+    onIslandMouseChange: (Boolean) -> Unit = {},
     onHaptics: (Boolean) -> Unit,
     onHapticsStrength: (Float) -> Unit,
     onTilt: (Boolean) -> Unit,
@@ -1172,6 +1182,30 @@ private fun SettingsPanel(
                     "Phone Bluetooth and other Bluetooth connections are unaffected.",
                 fontSize = 11.sp,
                 color = PadColors.secondary,
+            )
+            // The island's switch sits next to the HID master switch: both are app-wide toggles.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Island Mouse: ${if (islandMouseOn) "ON" else "OFF"}",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PadColors.text,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = islandMouseOn,
+                    onCheckedChange = onIslandMouseChange,
+                )
+            }
+            Text(
+                if (islandMousePermission) {
+                    "Floats a pill and touchpad over other apps. Green means a host is connected, " +
+                        "amber means setup is needed, red means Bluetooth is off. It comes back when you open the app."
+                } else {
+                    "Needs the \"Display over other apps\" permission. Tap the switch to grant it."
+                },
+                fontSize = 11.sp,
+                color = if (islandMousePermission) PadColors.secondary else PadColors.pending,
             )
             // Reporting a problem sits at the top of the list: it is the one action a user
             // reaches for when something is not working.
