@@ -1264,7 +1264,7 @@ private fun PillSpotSettings() {
                     onValueChange = { save(spot = custom.copy(heightDp = it.toInt().coerceIn(PILL_HEIGHT_DP_RANGE))) },
                     valueRange = PILL_HEIGHT_DP_RANGE.first.toFloat()..PILL_HEIGHT_DP_RANGE.last.toFloat(),
                 )
-                Text("Drop below the status bar: ${custom.offsetYDp} dp", fontSize = 12.sp, color = PadColors.text)
+                Text("Drop from the top of the screen: ${custom.offsetYDp} dp", fontSize = 12.sp, color = PadColors.text)
                 Slider(
                     value = custom.offsetYDp.toFloat(),
                     onValueChange = { save(spot = custom.copy(offsetYDp = it.toInt().coerceIn(PILL_OFFSET_DP_RANGE))) },

@@ -348,7 +348,11 @@ class NotchPadService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             // Delivers ACTION_OUTSIDE to the wrapper view: an expanded panel collapses when a
             // touch lands outside it, while the touch still reaches the app underneath.
-            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+            // Without this the window manager fits the window below the status bar (dumpsys:
+            // fitTypes=STATUS_BARS), so a pill asked to sit at y=0 actually lands under the
+            // cutout instead of on it. It is what lets the pill cover the camera hole.
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         val cutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         } else {
@@ -388,7 +392,6 @@ class NotchPadService : Service() {
                 custom = custom,
                 screenWidth = screenWidth(),
                 screenHeight = screenHeight(),
-                statusBarInset = statusBarInset,
                 navBarInset = navBarInset,
                 density = resources.displayMetrics.density,
             )

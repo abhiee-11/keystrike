@@ -252,7 +252,7 @@ fun islandPreview(
     canvasHeight: Float,
 ): IslandPreview {
     val place = if (custom != null) {
-        islandCustomPlacement(custom, screenWidth, screenHeight, statusBarInset, navBarInset, density)
+        islandCustomPlacement(custom, screenWidth, screenHeight, navBarInset, density)
     } else {
         islandPlacement(hole, screenWidth, screenHeight, statusBarInset, density)
     }
@@ -311,16 +311,15 @@ fun pillCustomizationFromStorage(
 )
 
 /**
- * The custom resting spot: anchored left / centre / right, dropped `offsetYDp` below the status
- * bar. It ignores the cutout — the user asked for this spot — but it cannot leave the screen and
- * it stops above the navigation bar: at the maximum drop the pill would otherwise sit on the
- * gesture handle, where it steals the one swipe every phone needs.
+ * The custom resting spot: anchored left / centre / right and dropped `offsetYDp` from the very
+ * top of the screen. Zero means the pill covers the camera cutout — the spot exists so the user
+ * can choose, including choosing the cutout. It cannot leave the screen and it stops above the
+ * navigation bar: at the maximum drop the pill would otherwise sit on the gesture handle.
  */
 fun islandCustomPlacement(
     custom: PillCustomization,
     screenWidth: Int,
     screenHeight: Int,
-    statusBarInset: Int,
     navBarInset: Int = 0,
     density: Float,
 ): IslandPlacement {
@@ -335,6 +334,6 @@ fun islandCustomPlacement(
         IslandAnchor.RIGHT -> screenWidth - width
     }.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
     val lowestAllowed = (screenHeight - navBarInset - height).coerceAtLeast(0)
-    val y = (statusBarInset + dp(custom.offsetYDp)).coerceIn(0, lowestAllowed)
+    val y = dp(custom.offsetYDp).coerceIn(0, lowestAllowed)
     return IslandPlacement(x = x, y = y, width = width, height = height, dotStart = (width - dot) / 2)
 }

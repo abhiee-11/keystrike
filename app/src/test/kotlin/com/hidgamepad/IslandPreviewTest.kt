@@ -53,9 +53,10 @@ class IslandPreviewTest {
     fun `a custom pill previews with its anchor and drop`() {
         val p = preview(custom = PillCustomization(IslandAnchor.RIGHT, 160, 64, 200))
         val scale = 300f / 720f
-        // islandCustomPlacement: x = 720 - 300 = 420, y = 68 + 375 = 443, 300x120.
+        // islandCustomPlacement: x = 720 - 300 = 420, y = 375 (measured from the screen top),
+        // size 300x120.
         assertEquals(420f * scale, p.pill.left, 0.5f)
-        assertEquals(443f * scale + (700f - 1608f * scale) / 2f, p.pill.top, 0.5f)
+        assertEquals(375f * scale + (700f - 1608f * scale) / 2f, p.pill.top, 0.5f)
         assertEquals(300f * scale, p.pill.width, 0.5f)
         assertEquals(120f * scale, p.pill.height, 0.5f)
     }

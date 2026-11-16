@@ -20,14 +20,13 @@ class NavBarClampTest {
         val place = islandCustomPlacement(
             custom = custom,
             screenWidth = 720,
-            screenHeight = 500,
-            statusBarInset = 68,
+            screenHeight = 400,
             navBarInset = 60,
             density = density,
         )
-        // y would be 68 + 375 = 443, but the tallest allowed is 500 - 60 - 63 (63 = 34 dp).
-        assertEquals(377, place.y)
-        assertEquals("the pill stays above the bar", 500 - 60, place.y + place.height)
+        // y would be 375 (200 dp), but the tallest allowed is 400 - 60 - 63.
+        assertEquals(277, place.y)
+        assertEquals("the pill stays above the bar", 400 - 60, place.y + place.height)
     }
 
     @Test
@@ -36,11 +35,24 @@ class NavBarClampTest {
             custom = custom,
             screenWidth = 720,
             screenHeight = 1608,
-            statusBarInset = 68,
             navBarInset = 100,
             density = density,
         )
-        assertEquals("nothing to clamp here", 443, place.y)
+        assertEquals("nothing to clamp here", 375, place.y)
+    }
+
+    @Test
+    fun `a drop of zero puts the pill on the camera, covering the cutout`() {
+        val place = islandCustomPlacement(
+            custom = PillCustomization(IslandAnchor.CENTER, 72, 34, 0),
+            screenWidth = 720,
+            screenHeight = 1608,
+            navBarInset = 100,
+            density = density,
+        )
+        // The drop is measured from the top of the screen, not from below the status bar: at 0
+        // the pill starts on the cutout, which is the whole point of a custom spot.
+        assertEquals(0, place.y)
     }
 
     @Test
@@ -49,11 +61,10 @@ class NavBarClampTest {
             custom = custom,
             screenWidth = 720,
             screenHeight = 1608,
-            statusBarInset = 68,
             navBarInset = 0,
             density = density,
         )
-        assertEquals(443, place.y)
+        assertEquals(375, place.y)
     }
 
     @Test
@@ -62,7 +73,6 @@ class NavBarClampTest {
             custom = custom,
             screenWidth = 720,
             screenHeight = 100,
-            statusBarInset = 68,
             navBarInset = 100,
             density = density,
         )

@@ -130,11 +130,10 @@ class IslandPlacementTest {
                 custom = PillCustomization(anchor = anchor, widthDp = 48, heightDp = 34, offsetYDp = 8),
                 screenWidth = screenWidth,
                 screenHeight = screenHeight,
-                statusBarInset = statusBar,
                 density = density,
             )
             assertEquals("anchor $anchor", expectedX, place.x)
-            assertEquals("below the status bar plus the offset", statusBar + 24, place.y)
+            assertEquals("the drop is measured from the top of the screen", 24, place.y)
             assertEquals(144, place.width)
             assertEquals(102, place.height)
             assertEquals("the dot is centred", (144 - 21) / 2, place.dotStart)
@@ -147,7 +146,6 @@ class IslandPlacementTest {
             custom = PillCustomization(anchor = IslandAnchor.RIGHT, widthDp = 160, heightDp = 64, offsetYDp = 200),
             screenWidth = screenWidth,
             screenHeight = screenHeight,
-            statusBarInset = statusBar,
             density = density,
         )
         assertTrue("x on screen", place.x >= 0 && place.x + place.width <= screenWidth)
