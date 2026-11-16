@@ -3,6 +3,11 @@ package com.hidgamepad
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
@@ -1101,6 +1106,178 @@ private fun SettingsPageHeader(title: String, onBack: () -> Unit, onClose: () ->
     }
 }
 
+/**
+ * A live, scaled picture of the real screen with the pill on it, drawn from the geometry the
+ * NotchPad service last used ([NotchPadGeometry]). It answers the one question the sliders
+ * cannot: where does the pill actually land? The real overlay is hidden over this app, so this
+ * canvas is how you see it while dragging.
+ */
+@Composable
+private fun PillSpotPreview(custom: PillCustomization, customOn: Boolean) {
+    val metrics = LocalContext.current.resources.displayMetrics
+    val known = NotchPadGeometry.known
+    // Always portrait: the pill is only ever drawn in portrait, and this app itself is landscape,
+    // so the real display is the short side across and the long side down.
+    val screenW = minOf(metrics.widthPixels, metrics.heightPixels)
+    val screenH = maxOf(metrics.widthPixels, metrics.heightPixels)
+    val statusBar = if (known) NotchPadGeometry.statusBarInset else (24 * metrics.density).toInt()
+    val density = if (NotchPadGeometry.density > 0f) NotchPadGeometry.density else metrics.density
+    val hole = if (known) NotchPadGeometry.hole else null
+
+    Column(Modifier.fillMaxWidth()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp)
+                .padding(vertical = 6.dp),
+        ) {
+            val p = islandPreview(
+                screenWidth = screenW,
+                screenHeight = screenH,
+                hole = hole,
+                statusBarInset = statusBar,
+                density = density,
+                custom = if (customOn) custom else null,
+                canvasWidth = size.width,
+                canvasHeight = size.height,
+            )
+            // A white screen makes a black pill read exactly as it does on a phone in daylight.
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(p.screen.left, p.screen.top),
+                size = Size(p.screen.width, p.screen.height),
+                cornerRadius = CornerRadius(10.dp.toPx()),
+            )
+            drawRoundRect(
+                color = PadColors.border,
+                topLeft = Offset(p.screen.left, p.screen.top),
+                size = Size(p.screen.width, p.screen.height),
+                cornerRadius = CornerRadius(10.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx()),
+            )
+            p.hole?.let { h ->
+                drawRoundRect(
+                    color = Color.Black,
+                    topLeft = Offset(h.left, h.top),
+                    size = Size(h.width, h.height),
+                    cornerRadius = CornerRadius(h.width / 2f),
+                )
+            }
+            drawRoundRect(
+                color = Color.Black,
+                topLeft = Offset(p.pill.left, p.pill.top),
+                size = Size(p.pill.width, p.pill.height),
+                cornerRadius = CornerRadius(p.pill.height / 2f),
+            )
+            drawCircle(
+                color = Color(0xFFFFB020),
+                radius = (p.dot.width / 2f).coerceAtLeast(1f),
+                center = Offset(p.dot.left + p.dot.width / 2f, p.dot.top + p.dot.height / 2f),
+            )
+        }
+        Text(
+            if (known) {
+                "Live preview · ${screenW}×${screenH} px, cutout included"
+            } else {
+                "Live preview · ${screenW}×${screenH} px (cutout appears once NotchPad has run)"
+            },
+            fontSize = 10.sp,
+            color = PadColors.secondary,
+        )
+    }
+}
+
+/**
+ * The pill's custom resting spot. Writes the prefs directly — the NotchPad service listens for
+ * them, so every slider drag moves the pill on screen while this page is open (the pill is
+ * hidden over our own app, so look at it from another app or the home screen).
+ */
+@Composable
+private fun PillSpotSettings() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("hid_gamepad", Context.MODE_PRIVATE) }
+    var customOn by remember { mutableStateOf(prefs.getBoolean("pill_custom_on", false)) }
+    var custom by remember {
+        mutableStateOf(
+            pillCustomizationFromStorage(
+                anchor = prefs.getString("pill_anchor", null),
+                widthDp = prefs.getFloat("pill_width_dp", 72f),
+                heightDp = prefs.getFloat("pill_height_dp", 34f),
+                offsetYDp = prefs.getFloat("pill_offset_y_dp", 8f),
+            ),
+        )
+    }
+
+    fun save(on: Boolean = customOn, spot: PillCustomization = custom) {
+        customOn = on
+        custom = spot
+        prefs.edit()
+            .putBoolean("pill_custom_on", on)
+            .putString("pill_anchor", spot.anchor.name)
+            .putFloat("pill_width_dp", spot.widthDp.toFloat())
+            .putFloat("pill_height_dp", spot.heightDp.toFloat())
+            .putFloat("pill_offset_y_dp", spot.offsetYDp.toFloat())
+            .apply()
+    }
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Custom pill spot",
+            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = PadColors.text,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = customOn, onCheckedChange = { save(on = it) })
+    }
+    if (customOn) {
+        Text(
+            "Off rests the pill on the camera cutout. On uses the spot below. The preview is " +
+                "live, so you see the change while you drag.",
+            fontSize = 11.sp, color = PadColors.secondary,
+        )
+        // Side by side, so the preview stays visible while a slider is dragged.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Anchor", fontSize = 12.sp, color = PadColors.text)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (anchor in IslandAnchor.entries) {
+                        val selected = custom.anchor == anchor
+                        Button(
+                            onClick = { save(spot = custom.copy(anchor = anchor)) },
+                            modifier = Modifier.height(40.dp),
+                            colors = if (selected) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors(),
+                        ) { Text(anchor.label) }
+                    }
+                }
+                Text("Width: ${custom.widthDp} dp", fontSize = 12.sp, color = PadColors.text)
+                Slider(
+                    value = custom.widthDp.toFloat(),
+                    onValueChange = { save(spot = custom.copy(widthDp = it.toInt().coerceIn(PILL_WIDTH_DP_RANGE))) },
+                    valueRange = PILL_WIDTH_DP_RANGE.first.toFloat()..PILL_WIDTH_DP_RANGE.last.toFloat(),
+                )
+                Text("Height: ${custom.heightDp} dp", fontSize = 12.sp, color = PadColors.text)
+                Slider(
+                    value = custom.heightDp.toFloat(),
+                    onValueChange = { save(spot = custom.copy(heightDp = it.toInt().coerceIn(PILL_HEIGHT_DP_RANGE))) },
+                    valueRange = PILL_HEIGHT_DP_RANGE.first.toFloat()..PILL_HEIGHT_DP_RANGE.last.toFloat(),
+                )
+                Text("Drop below the status bar: ${custom.offsetYDp} dp", fontSize = 12.sp, color = PadColors.text)
+                Slider(
+                    value = custom.offsetYDp.toFloat(),
+                    onValueChange = { save(spot = custom.copy(offsetYDp = it.toInt().coerceIn(PILL_OFFSET_DP_RANGE))) },
+                    valueRange = PILL_OFFSET_DP_RANGE.first.toFloat()..PILL_OFFSET_DP_RANGE.last.toFloat(),
+                )
+                OutlinedButton(
+                    onClick = { save(spot = PillCustomization(IslandAnchor.CENTER, 72, 34, 8)) },
+                    modifier = Modifier.height(40.dp),
+                ) { Text("Reset to centre") }
+            }
+            Column(Modifier.width(190.dp)) {
+                PillSpotPreview(custom = custom, customOn = true)
+            }
+        }
+    }
+}
+
 @Composable
 private fun SettingsPanel(
     statusText: String,
@@ -1183,30 +1360,6 @@ private fun SettingsPanel(
                 fontSize = 11.sp,
                 color = PadColors.secondary,
             )
-            // The island's switch sits next to the HID master switch: both are app-wide toggles.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "NotchPad: ${if (notchPadOn) "ON" else "OFF"}",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PadColors.text,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = notchPadOn,
-                    onCheckedChange = onNotchPadChange,
-                )
-            }
-            Text(
-                if (notchPadPermission) {
-                    "Floats a pill and touchpad over other apps. Green means a host is connected, " +
-                        "amber means setup is needed, red means Bluetooth is off. It comes back when you open the app."
-                } else {
-                    "Needs the \"Display over other apps\" permission. Tap the switch to grant it."
-                },
-                fontSize = 11.sp,
-                color = if (notchPadPermission) PadColors.secondary else PadColors.pending,
-            )
             // Reporting a problem sits at the top of the list: it is the one action a user
             // reaches for when something is not working.
             Button(
@@ -1227,6 +1380,30 @@ private fun SettingsPanel(
                         Button(onClick = onDiscoverable, modifier = Modifier.height(48.dp)) { Text("Make discoverable") }
                     }
                     Button(onClick = onRunSetup, modifier = Modifier.height(48.dp)) { Text("Home") }
+                }
+                SettingsSection.NOTCHPAD -> {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "NotchPad: ${if (notchPadOn) "ON" else "OFF"}",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PadColors.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(checked = notchPadOn, onCheckedChange = onNotchPadChange)
+                    }
+                    Text(
+                        if (notchPadPermission) {
+                            "Floats a pill and touchpad over other apps. Green means a host is " +
+                                "connected, amber means setup is needed, red means Bluetooth is " +
+                                "off. It comes back when you open the app."
+                        } else {
+                            "Needs the \"Display over other apps\" permission. Tap the switch to grant it."
+                        },
+                        fontSize = 11.sp,
+                        color = if (notchPadPermission) PadColors.secondary else PadColors.pending,
+                    )
+                    if (notchPadOn) PillSpotSettings()
                 }
                 SettingsSection.CONTROLS -> {
                     Text("Mode: ${modeLabel(controllerMode)}", fontSize = 12.sp, color = PadColors.secondary)

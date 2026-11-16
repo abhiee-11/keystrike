@@ -4,11 +4,12 @@ package com.hidgamepad
 enum class SettingsSection(val title: String, val summary: String) {
     CONNECTION("Connection", "Host, pairing"),
     CONTROLS("Controls", "Mode, host type, haptics, tilt, pointer"),
+    NOTCHPAD("NotchPad", "Pill, position, overlay"),
     RGB("RGB backlight", "Effects and colours"),
     INFORMATION("Information", "Help and status"),
 }
 
-/** The four pages, in the order the Settings list shows them. */
+/** The five pages, in the order the Settings list shows them. */
 val settingsSections: List<SettingsSection> = SettingsSection.entries
 
 /** What the Back action does inside Settings. */

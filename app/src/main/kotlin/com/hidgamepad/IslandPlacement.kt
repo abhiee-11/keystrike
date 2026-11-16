@@ -9,6 +9,7 @@ import kotlin.math.max
 data class IslandHole(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width: Int get() = right - left
     val height: Int get() = bottom - top
+    val centerX: Int get() = (left + right) / 2
     val centerY: Int get() = (top + bottom) / 2
 }
 
@@ -67,6 +68,10 @@ fun islandPlacement(
     }
 
     val width = max(dp(MIN_PILL_WIDTH_DP), hole.width + margin + gap + dot + margin)
+    // A top lens is wrapped the Dynamic Island way: the same pad on both sides, so the black
+    // capsule is centred on the camera instead of hanging off it.
+    val pad = margin + gap + dot
+    val islandWidth = max(dp(MIN_PILL_WIDTH_DP), hole.width + pad * 2)
     val tall = max(height, hole.height + dp(STATUS_BAR_GAP_DP))
     val onTopEdge = hole.top <= 0 && hole.height < screenHeight / 3
     val onLeftEdge = hole.left <= 0
@@ -74,11 +79,11 @@ fun islandPlacement(
 
     return when {
         onTopEdge -> IslandPlacement(
-            x = (hole.left - margin).coerceAtLeast(0),
+            x = (hole.centerX - islandWidth / 2).coerceIn(0, (screenWidth - islandWidth).coerceAtLeast(0)),
             y = 0,
-            width = width,
+            width = islandWidth,
             height = tall,
-            dotStart = margin + hole.width + gap,
+            dotStart = pad + hole.width + gap,
         )
         onLeftEdge -> IslandPlacement(
             x = 0,
@@ -134,3 +139,160 @@ fun islandPanelPlacement(
  * A square screen counts as portrait: there is no landscape to collide with.
  */
 fun islandVisibleOn(screenWidth: Int, screenHeight: Int): Boolean = screenWidth <= screenHeight
+
+/**
+ * The last real screen the pill was drawn on. The service writes it, the Settings preview reads
+ * it, so the preview is the service's own geometry rather than a guess. Same process, plain
+ * writes — no binder, no permission.
+ */
+object NotchPadGeometry {
+    @Volatile var screenWidth: Int = 0
+    @Volatile var screenHeight: Int = 0
+    @Volatile var statusBarInset: Int = 0
+    @Volatile var density: Float = 0f
+    @Volatile var hole: IslandHole? = null
+
+    /**
+     * True when the recorded screen was portrait — the only shape the pill is drawn in. The
+     * controller app itself is landscape, so a record taken while it is in front says nothing
+     * about where the pill sits, and the preview must not trust its cutout.
+     */
+    @Volatile var portrait: Boolean = false
+
+    /** True once a portrait screen has been recorded this process. */
+    val known: Boolean get() = portrait && screenWidth > 0 && screenHeight > 0
+
+    fun record(
+        screenWidth: Int,
+        screenHeight: Int,
+        statusBarInset: Int,
+        density: Float,
+        hole: IslandHole?,
+    ) {
+        this.screenWidth = screenWidth
+        this.screenHeight = screenHeight
+        this.statusBarInset = statusBarInset
+        this.density = density
+        this.hole = hole
+        this.portrait = islandVisibleOn(screenWidth, screenHeight)
+    }
+}
+
+/** A rectangle in preview-canvas coordinates (floats: the preview is scaled, not pixel-exact). */
+data class IslandPreviewRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+) {
+    val width: Float get() = right - left
+    val height: Float get() = bottom - top
+}
+
+/** Where the phone, its lens and the pill land on the preview canvas. */
+data class IslandPreview(
+    val screen: IslandPreviewRect,
+    val pill: IslandPreviewRect,
+    val dot: IslandPreviewRect,
+    val hole: IslandPreviewRect?,
+)
+
+/**
+ * Maps the real screen onto a preview canvas, aspect ratio preserved, and reports where the
+ * pill, its status dot and the lens would be. Pure: the Settings preview and its test call the
+ * same geometry the overlay uses, so what the user sees is what the service draws.
+ */
+fun islandPreview(
+    screenWidth: Int,
+    screenHeight: Int,
+    hole: IslandHole?,
+    statusBarInset: Int,
+    density: Float,
+    custom: PillCustomization?,
+    canvasWidth: Float,
+    canvasHeight: Float,
+): IslandPreview {
+    val place = if (custom != null) {
+        islandCustomPlacement(custom, screenWidth, screenHeight, statusBarInset, density)
+    } else {
+        islandPlacement(hole, screenWidth, screenHeight, statusBarInset, density)
+    }
+    val scale = minOf(canvasWidth / screenWidth, canvasHeight / screenHeight)
+    val offsetX = (canvasWidth - screenWidth * scale) / 2f
+    val offsetY = (canvasHeight - screenHeight * scale) / 2f
+
+    fun rect(left: Int, top: Int, width: Int, height: Int) = IslandPreviewRect(
+        left = offsetX + left * scale,
+        top = offsetY + top * scale,
+        right = offsetX + (left + width) * scale,
+        bottom = offsetY + (top + height) * scale,
+    )
+
+    val dot = (DOT_DP * density).toInt()
+    return IslandPreview(
+        screen = rect(0, 0, screenWidth, screenHeight),
+        pill = rect(place.x, place.y, place.width, place.height),
+        dot = rect(place.x + place.dotStart, place.y + (place.height - dot) / 2, dot, dot),
+        hole = hole?.let { rect(it.left, it.top, it.width, it.height) },
+    )
+}
+
+/** Where along the top edge a user-customised pill rests. */
+enum class IslandAnchor(val label: String) {
+    LEFT("Left"), CENTER("Centre"), RIGHT("Right"),
+}
+
+/**
+ * The user's chosen resting spot for the pill, in dp so it survives density changes. All values
+ * are clamped on read ([pillCustomizationFromStorage]); this type itself is already in range.
+ */
+data class PillCustomization(
+    val anchor: IslandAnchor,
+    val widthDp: Int,
+    val heightDp: Int,
+    /** How far below the status bar the pill rests. */
+    val offsetYDp: Int,
+)
+
+/** The ranges a custom pill is clamped into: big enough to tap, small enough to be polite. */
+val PILL_WIDTH_DP_RANGE = 48..160
+val PILL_HEIGHT_DP_RANGE = 24..64
+val PILL_OFFSET_DP_RANGE = 0..200
+
+fun pillCustomizationFromStorage(
+    anchor: String?,
+    widthDp: Float,
+    heightDp: Float,
+    offsetYDp: Float,
+): PillCustomization = PillCustomization(
+    anchor = IslandAnchor.entries.firstOrNull { it.name == anchor } ?: IslandAnchor.CENTER,
+    widthDp = widthDp.toInt().coerceIn(PILL_WIDTH_DP_RANGE),
+    heightDp = heightDp.toInt().coerceIn(PILL_HEIGHT_DP_RANGE),
+    offsetYDp = offsetYDp.toInt().coerceIn(PILL_OFFSET_DP_RANGE),
+)
+
+/**
+ * The custom resting spot: anchored left / centre / right, dropped `offsetYDp` below the status
+ * bar. It ignores the cutout — the user asked for this spot — but still cannot leave the screen.
+ */
+fun islandCustomPlacement(
+    custom: PillCustomization,
+    screenWidth: Int,
+    screenHeight: Int,
+    statusBarInset: Int,
+    density: Float,
+): IslandPlacement {
+    fun dp(value: Int): Int = (value * density).toInt()
+
+    val dot = dp(DOT_DP)
+    val width = dp(custom.widthDp)
+    val height = dp(custom.heightDp)
+    val x = when (custom.anchor) {
+        IslandAnchor.LEFT -> 0
+        IslandAnchor.CENTER -> (screenWidth - width) / 2
+        IslandAnchor.RIGHT -> screenWidth - width
+    }.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+    val y = (statusBarInset + dp(custom.offsetYDp))
+        .coerceIn(0, (screenHeight - height).coerceAtLeast(0))
+    return IslandPlacement(x = x, y = y, width = width, height = height, dotStart = (width - dot) / 2)
+}

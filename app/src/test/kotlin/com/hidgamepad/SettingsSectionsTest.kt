@@ -7,16 +7,25 @@ import org.junit.Test
 class SettingsSectionsTest {
 
     @Test
-    fun `there are four sections in order`() {
+    fun `there are five sections in order`() {
         assertEquals(
             listOf(
                 SettingsSection.CONNECTION,
                 SettingsSection.CONTROLS,
+                SettingsSection.NOTCHPAD,
                 SettingsSection.RGB,
                 SettingsSection.INFORMATION,
             ),
             settingsSections,
         )
+    }
+
+    @Test
+    fun `NotchPad is its own section, not a stray switch on the list`() {
+        val notchpad = SettingsSection.NOTCHPAD
+        assertEquals("NotchPad", notchpad.title)
+        assertEquals("Pill, position, overlay", notchpad.summary)
+        assertTrue("the pill belongs next to the controls", settingsSections.indexOf(notchpad) == 2)
     }
 
     @Test

@@ -59,7 +59,7 @@ class NotchPadService : Service() {
         }
     }
 
-    private var view: ComposeView? = null
+    private var view: android.view.View? = null
     private var owner: OverlayLifecycleOwner? = null
     private lateinit var windowManager: WindowManager
 
@@ -76,11 +76,44 @@ class NotchPadService : Service() {
     /** The controller activity is in front: the pill hides (service stays alive). */
     private var activityVisible = false
 
+    /** The user's custom resting spot, when they have asked for one; null = anchor to the cutout. */
+    private val pillCustom = mutableStateOf<PillCustomization?>(null)
+
+    /** Live pickup of the customization prefs, so dragging a slider moves the pill immediately. */
+    private val prefsListener =
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> reloadPillCustom() }
+
+    private fun reloadPillCustom() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        pillCustom.value = if (prefs.getBoolean("pill_custom_on", false)) {
+            pillCustomizationFromStorage(
+                anchor = prefs.getString("pill_anchor", null),
+                widthDp = prefs.getFloat("pill_width_dp", 72f),
+                heightDp = prefs.getFloat("pill_height_dp", 34f),
+                offsetYDp = prefs.getFloat("pill_offset_y_dp", 8f),
+            )
+        } else {
+            null
+        }
+        applyPlacement()
+    }
+
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WindowManager::class.java)
         statusBarInset = statusBarHeight()
         hole = cutoutHole(currentCutout())
+        // Record even while the pill is hidden over our own app: the Settings preview needs the
+        // real screen from the moment the service starts, not only once the pill is drawn.
+        NotchPadGeometry.record(
+            screenWidth = screenWidth(),
+            screenHeight = screenHeight(),
+            statusBarInset = statusBarInset,
+            density = resources.displayMetrics.density,
+            hole = hole,
+        )
+        reloadPillCustom()
+        getSharedPreferences(PREFS, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefsListener)
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
     }
@@ -119,6 +152,7 @@ class NotchPadService : Service() {
     }
 
     override fun onDestroy() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefsListener)
         removeOverlay()
         super.onDestroy()
     }
@@ -136,8 +170,22 @@ class NotchPadService : Service() {
         }
         val lifecycleOwner = OverlayLifecycleOwner()
         val status = HidRuntime.get(applicationContext).status
-        val composeView = ComposeView(this).apply {
+        // FLAG_WATCH_OUTSIDE_TOUCH (set in windowParams) delivers ACTION_OUTSIDE here when a
+        // touch lands outside the window: an expanded panel collapses on it, and the touch
+        // itself still reaches the app underneath. Compose never sees ACTION_OUTSIDE, so the
+        // wrapper catches it before dispatch.
+        val composeView = object : android.widget.FrameLayout(this) {
+            override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                if (event.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE && expanded.value) {
+                    collapse()
+                }
+                return super.dispatchTouchEvent(event)
+            }
+        }.apply {
+            // The owners must be on the window root (this wrapper), not the inner ComposeView:
+            // Compose resolves its window recomposer from the root of the attached view tree.
             installOverlayOwner(lifecycleOwner)
+            addView(ComposeView(this@NotchPadService).apply {
             setOnApplyWindowInsetsListener { _, insets ->
                 // The insets callback is the authority on the cutout: it knows the rotation the
                 // window actually has, not the one we guessed at construction time.
@@ -172,6 +220,7 @@ class NotchPadService : Service() {
                     )
                 }
             }
+            })
         }
         windowManager.addView(composeView, windowParams())
         owner = lifecycleOwner
@@ -293,7 +342,10 @@ class NotchPadService : Service() {
 
     private fun windowParams(): WindowManager.LayoutParams {
         val commonFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            // Delivers ACTION_OUTSIDE to the wrapper view: an expanded panel collapses when a
+            // touch lands outside it, while the touch still reaches the app underneath.
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         val cutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         } else {
@@ -316,13 +368,33 @@ class NotchPadService : Service() {
                 layoutInDisplayCutoutMode = cutoutMode
             }
         }
-        val place = islandPlacement(
-            cutout = hole,
+        val custom = pillCustom.value
+        // The Settings preview draws from these values, so it shows the geometry this service
+        // actually uses — real screen, real cutout, real status bar.
+        NotchPadGeometry.record(
             screenWidth = screenWidth(),
             screenHeight = screenHeight(),
             statusBarInset = statusBarInset,
             density = resources.displayMetrics.density,
+            hole = hole,
         )
+        val place = if (custom != null) {
+            islandCustomPlacement(
+                custom = custom,
+                screenWidth = screenWidth(),
+                screenHeight = screenHeight(),
+                statusBarInset = statusBarInset,
+                density = resources.displayMetrics.density,
+            )
+        } else {
+            islandPlacement(
+                cutout = hole,
+                screenWidth = screenWidth(),
+                screenHeight = screenHeight(),
+                statusBarInset = statusBarInset,
+                density = resources.displayMetrics.density,
+            )
+        }
         placement.value = place
         return WindowManager.LayoutParams(
             place.width,

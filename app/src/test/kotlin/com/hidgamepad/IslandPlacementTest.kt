@@ -25,11 +25,14 @@ class IslandPlacementTest {
             statusBarInset = statusBar,
             density = density,
         )
-        assertEquals("the pill starts one margin left of the hole", 492, place.x)
         assertEquals("the pill sits on the top edge", 0, place.y)
-        assertEquals("the dot starts after the margin, the hole and the gap", 102, place.dotStart)
-        assertEquals(144, place.width)
+        assertEquals("the dot starts after the left pad, the hole and the gap", 147, place.dotStart)
+        assertEquals(186, place.width)
         assertEquals(102, place.height)
+        // The lens must be dead centre of the pill, the way a Dynamic Island wraps a camera:
+        // hole centre 540, so a 186-wide pill starts at 447 and the hole sits at its middle.
+        assertEquals("the hole is centred in the pill", 540, place.x + place.width / 2)
+        assertEquals(447, place.x)
         // The hole must be inside the pill: x .. x+width covers 510 .. 570.
         assertEquals(true, place.x <= 510 && place.x + place.width >= 570)
     }
@@ -113,5 +116,61 @@ class IslandPlacementTest {
     @Test
     fun `a naturally wide tablet hides the pill`() {
         assertFalse(islandVisibleOn(screenWidth = 2560, screenHeight = 1600))
+    }
+
+    /** The user's custom resting spot: anchor, width, height and drop below the status bar. */
+    @Test
+    fun `a custom pill rests at the chosen anchor under the status bar`() {
+        for ((anchor, expectedX) in listOf(
+            IslandAnchor.LEFT to 0,
+            IslandAnchor.CENTER to (1080 - 144) / 2,
+            IslandAnchor.RIGHT to 1080 - 144,
+        )) {
+            val place = islandCustomPlacement(
+                custom = PillCustomization(anchor = anchor, widthDp = 48, heightDp = 34, offsetYDp = 8),
+                screenWidth = screenWidth,
+                screenHeight = screenHeight,
+                statusBarInset = statusBar,
+                density = density,
+            )
+            assertEquals("anchor $anchor", expectedX, place.x)
+            assertEquals("below the status bar plus the offset", statusBar + 24, place.y)
+            assertEquals(144, place.width)
+            assertEquals(102, place.height)
+            assertEquals("the dot is centred", (144 - 21) / 2, place.dotStart)
+        }
+    }
+
+    @Test
+    fun `a custom pill never leaves the screen`() {
+        val place = islandCustomPlacement(
+            custom = PillCustomization(anchor = IslandAnchor.RIGHT, widthDp = 160, heightDp = 64, offsetYDp = 200),
+            screenWidth = screenWidth,
+            screenHeight = screenHeight,
+            statusBarInset = statusBar,
+            density = density,
+        )
+        assertTrue("x on screen", place.x >= 0 && place.x + place.width <= screenWidth)
+        assertTrue("y on screen", place.y >= 0 && place.y + place.height <= screenHeight)
+    }
+
+    @Test
+    fun `stored customization values are clamped into range`() {
+        val wild = pillCustomizationFromStorage(
+            anchor = "RIGHT",
+            widthDp = 999f,
+            heightDp = 1f,
+            offsetYDp = -50f,
+        )
+        assertEquals(IslandAnchor.RIGHT, wild.anchor)
+        assertEquals(160, wild.widthDp)
+        assertEquals(24, wild.heightDp)
+        assertEquals(0, wild.offsetYDp)
+    }
+
+    @Test
+    fun `an unknown anchor falls back to the centre`() {
+        assertEquals(IslandAnchor.CENTER, pillCustomizationFromStorage("diagonal", 72f, 34f, 8f).anchor)
+        assertEquals(IslandAnchor.LEFT, pillCustomizationFromStorage("LEFT", 72f, 34f, 8f).anchor)
     }
 }

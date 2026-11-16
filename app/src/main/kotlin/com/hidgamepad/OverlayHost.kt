@@ -1,6 +1,6 @@
 package com.hidgamepad
 
-import androidx.compose.ui.platform.ComposeView
+import android.view.View
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -42,10 +42,12 @@ class OverlayLifecycleOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateReg
 }
 
 /**
- * Prepares the overlay's view. The owners must be on the view tree before the first
- * `setContent`, because that is when Compose creates its recomposer.
+ * Prepares the overlay's view. The owners must be on the **root** view added to the
+ * WindowManager, not on an inner `ComposeView`: Compose resolves the window recomposer from the
+ * root of the attached tree, so an owner installed below it is never found and the overlay
+ * crashes with "ViewTreeLifecycleOwner not found". Installing on the root covers every child.
  */
-fun ComposeView.installOverlayOwner(owner: OverlayLifecycleOwner) {
+fun View.installOverlayOwner(owner: OverlayLifecycleOwner) {
     setViewTreeLifecycleOwner(owner)
     setViewTreeViewModelStoreOwner(owner)
     setViewTreeSavedStateRegistryOwner(owner)
