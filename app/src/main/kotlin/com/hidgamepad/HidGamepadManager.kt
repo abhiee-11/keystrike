@@ -448,7 +448,7 @@ class HidGamepadManager(context: Context) {
         } catch (_: SecurityException) {
             return
         }
-        Log.i(TAG, "connected devices ($reason): [${list.joinToString { deviceName(it) }}]")
+        Log.i(TAG, "connected devices ($reason): [${list.joinToString { hostLabel(it) }}]")
         val live = list.firstOrNull()
         if (live != null) {
             setActiveHost(live)
@@ -492,7 +492,7 @@ class HidGamepadManager(context: Context) {
 
     private val hidCallback = object : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
-            Log.i(TAG, "onAppStatusChanged registered=$registered plugged=${pluggedDevice?.let { deviceName(it) }}")
+            Log.i(TAG, "onAppStatusChanged registered=$registered plugged=${pluggedDevice?.let { hostLabel(it) }}")
             registerInFlight = false
             appRegistered = registered
             onRegistrationChanged?.invoke(registered)
@@ -504,7 +504,7 @@ class HidGamepadManager(context: Context) {
                 val pending = pendingConnectDevice
                 if (pending != null) {
                     pendingConnectDevice = null
-                    Log.i(TAG, "re-issuing connect after profile change for ${deviceName(pending)}")
+                    Log.i(TAG, "re-issuing connect after profile change for ${hostLabel(pending)}")
                     connect(pending)
                 }
                 if (pluggedDevice != null) {
@@ -552,7 +552,7 @@ class HidGamepadManager(context: Context) {
         }
 
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
-            Log.i(TAG, "onConnectionStateChanged ${deviceName(device)} state=$state " +
+            Log.i(TAG, "onConnectionStateChanged ${hostLabel(device)} state=$state " +
                 "(${stateName(state)})")
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
@@ -561,7 +561,7 @@ class HidGamepadManager(context: Context) {
                     refreshConnected("state connected")
                 }
                 BluetoothProfile.STATE_CONNECTING -> {
-                    Log.i(TAG, "connecting to ${deviceName(device)}; awaiting CONNECTED before sending")
+                    Log.i(TAG, "connecting to ${hostLabel(device)}; awaiting CONNECTED before sending")
                     if (_status.value !is Status.Connected && _status.value !is Status.Connecting) {
                         _status.value = Status.Connecting(deviceName(device))
                     }
@@ -569,7 +569,7 @@ class HidGamepadManager(context: Context) {
                 BluetoothProfile.STATE_DISCONNECTED, BluetoothProfile.STATE_DISCONNECTING -> {
                     _capsLockLed.value = false
                     if (hostDevice != null && device.address != hostDevice?.address) {
-                        Log.i(TAG, "ignoring disconnect for non-active host ${deviceName(device)}")
+                        Log.i(TAG, "ignoring disconnect for non-active host ${hostLabel(device)}")
                     } else {
                         val other = try {
                             hidDevice?.getConnectedDevices()?.firstOrNull { it.address != device.address }
@@ -626,6 +626,13 @@ class HidGamepadManager(context: Context) {
         BluetoothProfile.STATE_DISCONNECTING -> "DISCONNECTING"
         else -> state.toString()
     }
+
+    /**
+     * A host's Bluetooth name is personal data: it names somebody's PC. It reaches logcat only in
+     * debug builds; a release build logs the word host instead.
+     */
+    private fun hostLabel(device: BluetoothDevice?): String =
+        if (BuildConfig.DEBUG) device?.let { deviceName(it) } ?: "none" else "host"
 
     fun registerApp() {
         val hd = hidDevice ?: return
@@ -774,7 +781,7 @@ class HidGamepadManager(context: Context) {
             return
         }
         val hd = hidDevice ?: run {
-            Log.w(TAG, "sendReportNow id=$reportId dropped: no HID device proxy; host=${deviceName(device)}")
+            Log.w(TAG, "sendReportNow id=$reportId dropped: no HID device proxy; host=${hostLabel(device)}")
             return
         }
         // sendReport() returning true only means the stack accepted the write, so a stale host
