@@ -188,9 +188,11 @@ class NotchPadService : Service() {
             addView(ComposeView(this@NotchPadService).apply {
             setOnApplyWindowInsetsListener { _, insets ->
                 // The insets callback is the authority on the cutout: it knows the rotation the
-                // window actually has, not the one we guessed at construction time.
+                // window actually has, not the one we guessed at construction time. It is also
+                // the only source that exists on Android 9, where neither WindowMetrics nor
+                // Display.getCutout() can report a hole.
                 statusBarInset = statusBarFrom(insets)
-                cutoutHole(cutoutFrom(insets))?.let { hole = it }
+                bestCutoutHole(cutoutHole(cutoutFrom(insets)), hole)?.let { hole = it }
                 syncOverlay()
                 insets
             }

@@ -178,6 +178,16 @@ object NotchPadGeometry {
     }
 }
 
+/**
+ * The cutout to anchor the pill to, from whichever source could report it: WindowMetrics on
+ * Android 11+, the default display on Android 10, and — on every version we support, including
+ * Android 9 — the attached view's WindowInsets. The biggest hole wins, so an older or staler
+ * source cannot shrink or replace the real one. Null means no source had a cutout, which keeps
+ * the deliberate "top centre under the status bar" fallback.
+ */
+fun bestCutoutHole(vararg holes: IslandHole?): IslandHole? =
+    holes.filterNotNull().maxByOrNull { it.width * it.height }
+
 /** A rectangle in preview-canvas coordinates (floats: the preview is scaled, not pixel-exact). */
 data class IslandPreviewRect(
     val left: Float,
