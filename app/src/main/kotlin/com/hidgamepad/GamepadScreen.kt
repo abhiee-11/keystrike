@@ -1325,7 +1325,22 @@ private fun SettingsPanel(
     onPadGlow: (PadGlowConfig) -> Unit,
 ) {
     val profile = profileForHostType(hostType)
-    Box(Modifier.fillMaxSize().background(PadColors.background).safeDrawingPadding()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(PadColors.background)
+            .safeDrawingPadding()
+            // Modal: swallow anything that gets past the column, so a drag on the margin beside
+            // the sheet does not reach the touchpad underneath and turn into cursor movement.
+            // Same rule as the report panel; every full-screen sheet has to hold it.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            },
+    ) {
     Column(
         // Capped and centred on a wide screen so the settings do not stretch across a
         // tablet; a compact screen gets the whole width.
