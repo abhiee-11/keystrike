@@ -1,7 +1,7 @@
 # HID Gamepad — manual test checklist
 
-Phone (HID source): an Android 8.0+ phone (Bluetooth Classic, HID device profile support)
-Host (tablet): any tablet that can pair to a Bluetooth HID gamepad
+Phone (HID source): Android 9+ (API 28) with Bluetooth Classic HID Device support
+Host (tablet): a device that supports Bluetooth HID Host input; OEM support varies
 
 ## Setup (one time per tablet)
 - [ ] Install app on phone, grant the 3 Bluetooth permissions when prompted.

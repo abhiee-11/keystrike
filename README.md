@@ -38,14 +38,13 @@ will control, which controller you want, how to pair, and a summary. You can go 
 can **Skip** at any point, and the tutorial never comes back on its own once it is finished —
 but you can replay it any time from **Settings → Getting started**.
 
-Picking the host type is the one answer that matters: it chooses the HID descriptor the phone
-registers, and it decides what the three-finger swipes send (Windows chords versus Android
-Home/Back/Forward).
+Picking the host type decides the gamepad button ordering and what three-finger swipes send
+(Windows chords versus Android Home/Back/Forward). Both use the same composite HID descriptor.
 
 ## Requirements
 
-- A phone running Android 8.0+ (minSdk 28) for the controller side
-- A tablet or PC that accepts Bluetooth HID gamepads on the host side
+- A controller phone running Android 9+ (API 28) with Bluetooth Classic **HID Device** support
+- A tablet or PC that accepts Bluetooth HID input on the host side
 - Build machine: JDK 17+ (tested with 25), Android SDK with platform 37
 
 ## Build
@@ -82,10 +81,10 @@ with Windows before this app ever registered its HID service, Windows keeps trea
 it as a phone/audio device and never opens the HID channels. Remove the phone under
 Bluetooth & devices and pair it again while the app is open and registered.
 
-The same caching applies to the **HID profile**: a host reads the report descriptor once,
-at pairing. Changing the host type (which picks the profile) therefore does nothing until
-the host removes the phone and pairs it again; the Settings sheet warns you and offers
-"I've re-paired the host".
+Hosts read the report descriptor at pairing. Current builds use one composite descriptor for
+both host types, so changing host type does not require re-pairing. Re-pair only when updating
+from an older gamepad-only build, or if the host does not expose the keyboard/mouse/gamepad
+collections after connecting.
 
 ## Turning HID off
 
