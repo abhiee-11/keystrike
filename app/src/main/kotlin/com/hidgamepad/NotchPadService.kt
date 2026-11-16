@@ -1,12 +1,15 @@
 package com.hidgamepad
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -64,6 +67,9 @@ class NotchPadService : Service() {
 
     /** The geometry Compose draws against; updated whenever insets or rotation change. */
     private val placement = mutableStateOf(IslandPlacement(0, 0, 0, 0, 0))
+
+    /** Collapsed pill or expanded panel. The window changes size; it is never re-added. */
+    private val expanded = mutableStateOf(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -126,12 +132,29 @@ class NotchPadService : Service() {
             }
             setContent {
                 val current by status.collectAsState()
-                val place = placement.value
-                IslandPill(
-                    phase = islandPhase(current),
-                    dotStart = place.dotStart,
-                    onClick = {},
-                )
+                val isExpanded by expanded
+                if (isExpanded) {
+                    IslandPanel(
+                        status = current,
+                        permissionGranted = Settings.canDrawOverlays(this@NotchPadService),
+                        onStep = { step -> runStep(step) },
+                        onCollapse = { collapse() },
+                        onConnect = { device -> runCatching { HidRuntime.get(applicationContext).connect(device) } },
+                        bondedDevices = { HidRuntime.get(applicationContext).bondedDevices() },
+                        onMouseState = { state -> HidRuntime.get(applicationContext).sendMouse(state) },
+                        onKeyboardState = { state -> HidRuntime.get(applicationContext).updateKeyboard(state) },
+                        onConsumerState = { state -> HidRuntime.get(applicationContext).sendConsumer(state) },
+                        onReleaseAllInputs = { HidRuntime.get(applicationContext).releaseAllInputs() },
+                        onOpenApp = { openApp() },
+                    )
+                } else {
+                    val place = placement.value
+                    IslandPill(
+                        phase = islandPhase(current),
+                        dotStart = place.dotStart,
+                        onClick = { expand() },
+                    )
+                }
             }
         }
         windowManager.addView(composeView, windowParams())
@@ -150,6 +173,81 @@ class NotchPadService : Service() {
         owner = null
     }
 
+    /** Tap on the pill: the same window grows into the panel — it is never re-added. */
+    private fun expand() {
+        if (!expanded.value) {
+            expanded.value = true
+            applyPlacement()
+        }
+    }
+
+    /** Handle swipe or eight idle seconds: back to the pill, and let go of everything held. */
+    private fun collapse() {
+        if (expanded.value) {
+            expanded.value = false
+            HidRuntime.get(applicationContext).releaseAllInputs()
+            applyPlacement()
+        }
+    }
+
+    /** One wizard row tapped. Each step does the real thing or hands over to the app. */
+    private fun runStep(step: IslandStep) {
+        when (step) {
+            IslandStep.BLUETOOTH -> turnBluetoothOn()
+            IslandStep.HID -> enableHidFromPanel()
+            IslandStep.HOST -> openApp()
+        }
+    }
+
+    /**
+     * The wizard never fakes enabling: with BLUETOOTH_CONNECT the adapter is asked directly
+     * (the runtime picks STATE_ON up on its own receiver); without it, the app has the
+     * permission flow, so that is where this ends.
+     */
+    private fun turnBluetoothOn() {
+        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        val adapter = if (granted) BluetoothAdapter.getDefaultAdapter() else null
+        if (adapter == null) {
+            openApp()
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching { adapter.enable() }.onFailure { openApp() }
+        }
+    }
+
+    /**
+     * The panel's "Enable HID" tap is consent for the master switch too — the user asked for
+     * HID from the touchpad. Without the Bluetooth grants there is nothing honest to do here,
+     * so the app (which owns the permission flow) takes over.
+     */
+    private fun enableHidFromPanel() {
+        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Manifest.permission.BLUETOOTH_CONNECT.let {
+                checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+            }
+        } else {
+            true
+        }
+        if (!granted) {
+            openApp()
+            return
+        }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("hid_enabled", true).apply()
+        startForegroundService(Intent(this, HidControllerService::class.java))
+        HidRuntime.get(applicationContext).start()
+    }
+
+    private fun openApp() {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
     private fun applyPlacement() {
         val existing = view ?: return
         runCatching { windowManager.updateViewLayout(existing, windowParams()) }
@@ -157,6 +255,30 @@ class NotchPadService : Service() {
     }
 
     private fun windowParams(): WindowManager.LayoutParams {
+        val commonFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        val cutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (expanded.value) {
+            // 92 % × 38 % of the screen under the status bar. Touches outside the panel still
+            // pass through: FLAG_NOT_TOUCH_MODAL, not a full-screen interceptor, ever.
+            val width = (screenWidth() * 0.92f).toInt()
+            val height = (screenHeight() * 0.38f).toInt()
+            return WindowManager.LayoutParams(
+                width,
+                height,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                commonFlags,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = statusBarInset
+                layoutInDisplayCutoutMode = cutoutMode
+            }
+        }
         val place = islandPlacement(
             cutout = hole,
             screenWidth = screenWidth(),
@@ -169,8 +291,7 @@ class NotchPadService : Service() {
             place.width,
             place.height,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            commonFlags,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -178,13 +299,7 @@ class NotchPadService : Service() {
             y = place.y
             // Allowed to draw into the cutout area, so the pill can sit on the camera hole
             // instead of being shoved below it by the window manager.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            } else {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
+            layoutInDisplayCutoutMode = cutoutMode
         }
     }
 
