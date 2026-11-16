@@ -2,6 +2,9 @@ package com.hidgamepad
 
 import android.bluetooth.BluetoothDevice
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.CornerRadius
@@ -1360,6 +1363,26 @@ private fun SettingsPanel(
                 fontSize = 11.sp,
                 color = PadColors.secondary,
             )
+            // Plain language, no brand names: the fix is the same setting on every phone, and
+            // naming a menu nobody can find is worse than describing what to do.
+            Text(
+                "Some phones stop apps that run in the background. If the pill or the controller " +
+                    "stops by itself, open this app's battery setting and allow it to keep running.",
+                fontSize = 11.sp,
+                color = PadColors.secondary,
+            )
+            val settingsContext = LocalContext.current
+            OutlinedButton(
+                onClick = {
+                    settingsContext.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", settingsContext.packageName, null),
+                        ),
+                    )
+                },
+                modifier = Modifier.height(44.dp),
+            ) { Text("Battery settings") }
             // Reporting a problem sits at the top of the list: it is the one action a user
             // reaches for when something is not working.
             Button(
