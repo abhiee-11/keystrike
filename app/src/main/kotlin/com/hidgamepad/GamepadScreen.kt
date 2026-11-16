@@ -1139,6 +1139,7 @@ private fun PillSpotPreview(custom: PillCustomization, customOn: Boolean) {
                 screenHeight = screenH,
                 hole = hole,
                 statusBarInset = statusBar,
+                navBarInset = NotchPadGeometry.navBarInset,
                 density = density,
                 custom = if (customOn) custom else null,
                 canvasWidth = size.width,

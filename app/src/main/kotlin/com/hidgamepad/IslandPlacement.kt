@@ -157,6 +157,8 @@ object NotchPadGeometry {
     @Volatile var screenWidth: Int = 0
     @Volatile var screenHeight: Int = 0
     @Volatile var statusBarInset: Int = 0
+    /** Height of the navigation bar / gesture area at the bottom, so the pill can avoid it. */
+    @Volatile var navBarInset: Int = 0
     @Volatile var density: Float = 0f
     @Volatile var hole: IslandHole? = null
 
@@ -243,13 +245,14 @@ fun islandPreview(
     screenHeight: Int,
     hole: IslandHole?,
     statusBarInset: Int,
+    navBarInset: Int = 0,
     density: Float,
     custom: PillCustomization?,
     canvasWidth: Float,
     canvasHeight: Float,
 ): IslandPreview {
     val place = if (custom != null) {
-        islandCustomPlacement(custom, screenWidth, screenHeight, statusBarInset, density)
+        islandCustomPlacement(custom, screenWidth, screenHeight, statusBarInset, navBarInset, density)
     } else {
         islandPlacement(hole, screenWidth, screenHeight, statusBarInset, density)
     }
@@ -309,13 +312,16 @@ fun pillCustomizationFromStorage(
 
 /**
  * The custom resting spot: anchored left / centre / right, dropped `offsetYDp` below the status
- * bar. It ignores the cutout — the user asked for this spot — but still cannot leave the screen.
+ * bar. It ignores the cutout — the user asked for this spot — but it cannot leave the screen and
+ * it stops above the navigation bar: at the maximum drop the pill would otherwise sit on the
+ * gesture handle, where it steals the one swipe every phone needs.
  */
 fun islandCustomPlacement(
     custom: PillCustomization,
     screenWidth: Int,
     screenHeight: Int,
     statusBarInset: Int,
+    navBarInset: Int = 0,
     density: Float,
 ): IslandPlacement {
     fun dp(value: Int): Int = (value * density).toInt()
@@ -328,7 +334,7 @@ fun islandCustomPlacement(
         IslandAnchor.CENTER -> (screenWidth - width) / 2
         IslandAnchor.RIGHT -> screenWidth - width
     }.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
-    val y = (statusBarInset + dp(custom.offsetYDp))
-        .coerceIn(0, (screenHeight - height).coerceAtLeast(0))
+    val lowestAllowed = (screenHeight - navBarInset - height).coerceAtLeast(0)
+    val y = (statusBarInset + dp(custom.offsetYDp)).coerceIn(0, lowestAllowed)
     return IslandPlacement(x = x, y = y, width = width, height = height, dotStart = (width - dot) / 2)
 }

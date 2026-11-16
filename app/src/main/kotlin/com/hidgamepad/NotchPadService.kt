@@ -372,6 +372,7 @@ class NotchPadService : Service() {
             }
         }
         val custom = pillCustom.value
+        val navBarInset = navigationBarInset()
         // The Settings preview draws from these values, so it shows the geometry this service
         // actually uses — real screen, real cutout, real status bar.
         NotchPadGeometry.record(
@@ -381,12 +382,14 @@ class NotchPadService : Service() {
             density = resources.displayMetrics.density,
             hole = hole,
         )
+        NotchPadGeometry.navBarInset = navBarInset
         val place = if (custom != null) {
             islandCustomPlacement(
                 custom = custom,
                 screenWidth = screenWidth(),
                 screenHeight = screenHeight(),
                 statusBarInset = statusBarInset,
+                navBarInset = navBarInset,
                 density = resources.displayMetrics.density,
             )
         } else {
@@ -458,6 +461,19 @@ class NotchPadService : Service() {
 
     private fun statusBarHeight(): Int {
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }
+
+    /**
+     * The height the pill must stay above: the gesture handle or the three-button bar. On
+     * Android 11+ this asks the window manager; older versions only expose the dimension.
+     */
+    private fun navigationBarInset(): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return windowManager.currentWindowMetrics.windowInsets
+                .getInsets(WindowInsets.Type.navigationBars()).bottom
+        }
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
         return if (id > 0) resources.getDimensionPixelSize(id) else 0
     }
 
