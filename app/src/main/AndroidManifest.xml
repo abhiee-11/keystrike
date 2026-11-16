@@ -6,7 +6,7 @@
       Bluetooth, split by API level. On Android 12+ the two runtime permissions below cover
       everything. On Android 8-11 those names do not exist, so without the legacy pair the app
       would fail every permission check and never register the HID device — despite the
-      README's "Android 8.0+" claim.
+      README's Android 9+ controller requirement.
     -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
@@ -17,6 +17,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"
+        tools:targetApi="34" />
+    <!-- The floating pill sits over other apps; granted in system settings, never a dialog. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
         tools:targetApi="34" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -50,5 +55,19 @@
             android:name=".HidControllerService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <!--
+          specialUse, not connectedDevice: the pill must exist while HID is off, so claiming a
+          Bluetooth-device service type would be untrue. stopWithTask=false because switching to
+          the app being controlled is the whole point.
+        -->
+        <service
+            android:name=".IslandMouseService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="floating touchpad overlay" />
+        </service>
     </application>
 </manifest>
