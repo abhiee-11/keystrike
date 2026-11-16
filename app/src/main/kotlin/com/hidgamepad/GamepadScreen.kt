@@ -97,7 +97,7 @@ private val RGB_DECK_COLOR = Color(0xFF06070A)
 
 /** One-line text for the top bar given the manager status. */
 fun statusLabel(status: HidGamepadManager.Status): String = when (status) {
-    is HidGamepadManager.Status.Unsupported -> "Bluetooth not available on this phone"
+    is HidGamepadManager.Status.Unsupported -> "Bluetooth HID controller mode is not supported on this phone"
     is HidGamepadManager.Status.BluetoothOff -> "Bluetooth is off — turn it on"
     is HidGamepadManager.Status.Unregistered -> "Starting HID service…"
     is HidGamepadManager.Status.Registered -> "Ready — waiting for a host to connect"
@@ -163,6 +163,7 @@ private fun padGlowEffectLabel(effect: PadGlowEffect): String = when (effect) {
 fun hostTitle(hostType: HostType): String = when (hostType) {
     HostType.WINDOWS -> "Windows PC"
     HostType.ANDROID -> "Android phone or tablet"
+    HostType.OTHER -> "Other HID device"
 }
 
 /** Names the HID collections a profile registers, so the choice is legible. */
@@ -348,8 +349,10 @@ fun GamepadScreen(
             .apply()
     }
     val padGlowStart = remember { System.currentTimeMillis() }
-    val padGlowClock by produceState(initialValue = 0L, key1 = padGlow.enabled) {
-        if (!padGlow.enabled) {
+    val padGlowClock by produceState(initialValue = 0L, key1 = padGlow.enabled, key2 = controllerMode) {
+        // STATIC and REACTIVE do not change with time: they redraw on finger events, so the
+        // timer is not even started for them. Only the time-varying effects pay for it.
+        if (!padGlow.enabled || controllerMode != ControllerMode.MOUSE || !padGlowAnimates(padGlow.effect)) {
             value = 0L
             return@produceState
         }
@@ -410,10 +413,29 @@ fun GamepadScreen(
         assignKeyIds((wasdLayout().keys + keyboardRows().flatten() + functionRow()).distinct())
     }
 
+    /** Filter bonded devices to plausible HID hosts (Computer/Phone classes), fallback to all. */
+    fun filterPlausibleHosts(devices: List<BluetoothDevice>): List<BluetoothDevice> {
+        val plausible = devices.filter { device ->
+            try {
+                val btClass = device.bluetoothClass
+                val majorClass = btClass?.majorDeviceClass
+                // Major device classes: 0x01 = Computer (desktop, server, laptop), 0x02 = Phone
+                majorClass == android.bluetooth.BluetoothClass.Device.Major.COMPUTER ||
+                majorClass == android.bluetooth.BluetoothClass.Device.Major.PHONE
+            } catch (_: SecurityException) {
+                true // If we can't read class, include it
+            }
+        }
+        return if (plausible.isNotEmpty()) plausible else devices
+    }
+
     var devicesOpen by remember { mutableStateOf(false) }
     var deviceList by remember { mutableStateOf<List<BluetoothDevice>>(emptyList()) }
     LaunchedEffect(devicesOpen) {
-        if (devicesOpen) deviceList = bondedDevices()
+        if (devicesOpen) {
+            val allDevices = bondedDevices()
+            deviceList = filterPlausibleHosts(allDevices)
+        }
     }
 
     // safeDrawing includes display cutouts and system gesture areas. Apply it before the
@@ -1187,9 +1209,9 @@ private fun SettingsPanel(
                     }
                     Text("Decides what three-finger swipes send. Change it if the swipes do nothing.", fontSize = 11.sp, color = PadColors.secondary)
                     Text(
-                        "It also picks the HID descriptor the host needs: Android gets ${profileLabel(HidProfile.COMPOSITE)}, " +
-                            "Windows gets ${profileLabel(HidProfile.GAMEPAD_ONLY)}. Changing it needs a re-pair, because " +
-                            "the host caches the descriptor at pairing time.",
+                        "Both host types use ${profileLabel(HidProfile.COMPOSITE)}. Host type changes gesture mapping " +
+                            "and gamepad button ordering immediately. Re-pair only if this host was paired to an older " +
+                            "gamepad-only version, because it caches that descriptor.",
                         fontSize = 11.sp,
                         color = PadColors.pending,
                     )

@@ -20,6 +20,16 @@ data class PadGlowConfig(
 )
 
 /**
+ * True when the effect's colour changes with time, so the caller has to run a clock.
+ * STATIC and REACTIVE are pure functions of the config and the finger, so redrawing them on a
+ * timer only burns frames.
+ */
+fun padGlowAnimates(effect: PadGlowEffect): Boolean = when (effect) {
+    PadGlowEffect.STATIC, PadGlowEffect.REACTIVE -> false
+    PadGlowEffect.BREATHING, PadGlowEffect.COLOR_CYCLE, PadGlowEffect.RAINBOW -> true
+}
+
+/**
  * The border colour at [position] (0..1 around the loop) and [timeMillis], or null when the
  * glow is off. [touched] is true while a finger is down on the pad; only REACTIVE reads it.
  */

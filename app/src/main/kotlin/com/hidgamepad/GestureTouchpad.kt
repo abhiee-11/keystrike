@@ -23,13 +23,51 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+
+/** The pad's inner inset, so the glow halo has room outside the border. */
+private const val TOUCHPAD_INSET = 18f
+
+/** Spacing between the pad's texture dots, in pixels. */
+private const val TOUCHPAD_DOT_STEP = 36f
+
+/** The pad's texture dot radius, in pixels. */
+private const val TOUCHPAD_DOT_RADIUS = 2.5f
+
+/**
+ * The centres of the touchpad's texture dots for a canvas of [width] x [height] pixels.
+ *
+ * Pure and cheap, so the caller can compute it once per size change instead of rediscovering
+ * ~550 circles on every redraw. Returns an empty list for a degenerate size, which is what the
+ * first frame before layout looks like.
+ */
+fun touchpadDotGrid(width: Float, height: Float): List<Offset> {
+    val left = TOUCHPAD_INSET
+    val top = TOUCHPAD_INSET
+    val padWidth = width - TOUCHPAD_INSET * 2
+    val padHeight = height - TOUCHPAD_INSET * 2
+    if (padWidth <= 0f || padHeight <= 0f) return emptyList()
+    val dots = ArrayList<Offset>()
+    var x = left + TOUCHPAD_DOT_STEP
+    while (x < left + padWidth - 8f) {
+        var y = top + TOUCHPAD_DOT_STEP
+        while (y < top + padHeight - 8f) {
+            dots.add(Offset(x, y))
+            y += TOUCHPAD_DOT_STEP
+        }
+        x += TOUCHPAD_DOT_STEP
+    }
+    return dots
+}
 
 /**
  * Buttonless trackpad: pointer frames go to a [TouchpadGestureRecognizer], the resulting
@@ -163,7 +201,17 @@ fun GestureTouchpad(
         } else {
             Modifier.fillMaxSize()
         }
-        Canvas(padModifier) {
+        // The dot texture is static, so it is computed once per canvas size and drawn as a
+        // single call. Rebuilding it inside the draw block meant ~550 circles on every redraw,
+        // which is what made the animated pad glow janky.
+        var canvasSize by remember { mutableStateOf(Size.Zero) }
+        val dots = remember(canvasSize) {
+            touchpadDotGrid(canvasSize.width, canvasSize.height)
+        }
+        Canvas(padModifier.onGloballyPositioned { coords ->
+            val sz = coords.size
+            canvasSize = Size(sz.width.toFloat(), sz.height.toFloat())
+        }) {
             // The pad is inset so the halo has somewhere to go: a glow drawn outside the
             // border is clipped by the canvas when the pad fills it edge to edge.
             val inset = 18f
@@ -197,16 +245,14 @@ fun GestureTouchpad(
                 }
             }
             // Faint dot-grid so the surface reads as a touchpad, not a joystick track.
-            val dotColor = Color(0xFF3A3B45).copy(alpha = 0.55f)
-            val step = 36f
-            var x = padTopLeft.x + step
-            while (x < padTopLeft.x + padSize.width - 8f) {
-                var y = padTopLeft.y + step
-                while (y < padTopLeft.y + padSize.height - 8f) {
-                    drawCircle(dotColor, radius = 2.5f, center = Offset(x, y))
-                    y += step
-                }
-                x += step
+            if (dots.isNotEmpty()) {
+                drawPoints(
+                    points = dots,
+                    pointMode = PointMode.Points,
+                    color = Color(0xFF3A3B45).copy(alpha = 0.55f),
+                    strokeWidth = TOUCHPAD_DOT_RADIUS * 2f,
+                    cap = StrokeCap.Round,
+                )
             }
         }
     }

@@ -53,13 +53,13 @@ const val KEYBOARD_USAGE_MAX = 0x65
 
 enum class ControllerMode { GAMEPAD, MOUSE, KEYBOARD, WASD }
 
-enum class HostType { WINDOWS, ANDROID }
+enum class HostType { WINDOWS, ANDROID, OTHER }
 
 fun controllerModeFromStorage(name: String?): ControllerMode =
     runCatching { ControllerMode.valueOf(name ?: "") }.getOrDefault(ControllerMode.GAMEPAD)
 
 fun hostTypeFromStorage(name: String?): HostType =
-    runCatching { HostType.valueOf(name ?: "") }.getOrDefault(HostType.WINDOWS)
+    runCatching { HostType.valueOf(name ?: "") }.getOrDefault(HostType.OTHER)
 
 // The app cold-starts into Home (host + mode choice). Background resume never shows it again;
 // Home is re-opened from Settings ("Home") or the next cold start.
@@ -76,6 +76,13 @@ fun pairInstructions(hostType: HostType): String = when (hostType) {
         "4. Select this phone and accept pairing.\n" +
         "5. Return here and choose the paired device.\n\n" +
         "Some Android phones do not support Bluetooth HID gamepad, mouse, or keyboard hosts."
+    HostType.OTHER -> "1. Turn Bluetooth on on both devices.\n" +
+        "2. Tap Make discoverable.\n" +
+        "3. On the other device, open its Bluetooth settings and add a device.\n" +
+        "4. Select this phone and accept pairing.\n" +
+        "5. Return here and choose the paired device.\n\n" +
+        "Some hosts only accept a keyboard or pointing device, and some game consoles ignore\n" +
+        "phones entirely. Three-finger swipes send nothing on this host type."
 }
 
 /** Bit positions in the 16-button mask. Android-positional order, validated against GKME/Gamepad. */
@@ -106,18 +113,30 @@ fun applyDeadzone(v: Float, deadzone: Float = 0.08f): Float {
     return (a - deadzone) / (1f - deadzone) * sign(v)
 }
 
-/** Encode a gamepad snapshot into the fixed 9-byte HID report. */
-fun GamepadState.encodeReport(): ByteArray = byteArrayOf(
-    (buttons and 0xFF).toByte(),
-    ((buttons shr 8) and 0xFF).toByte(),
-    axisByte(lx),
-    axisByte(ly),
-    (hat and 0x0F).toByte(),
-    axisByte(rx),
-    axisByte(ry),
-    triggerByte(lt),
-    triggerByte(rt),
-)
+/**
+ * Encode a gamepad snapshot into the fixed 9-byte HID report.
+ *
+ * [order] decides which bit each canonical button occupies: Android reads the app's canonical
+ * positions, Windows/DirectInput reads the W3C standard layout. The descriptor is the same for
+ * both, so this is the only place the difference exists.
+ */
+fun GamepadState.encodeReport(order: ButtonOrder = ButtonOrder.POSITIONAL): ByteArray {
+    val wireButtons = when (order) {
+        ButtonOrder.POSITIONAL -> buttons
+        ButtonOrder.W3C -> w3cButtons(buttons)
+    }
+    return byteArrayOf(
+        (wireButtons and 0xFF).toByte(),
+        ((wireButtons shr 8) and 0xFF).toByte(),
+        axisByte(lx),
+        axisByte(ly),
+        (hat and 0x0F).toByte(),
+        axisByte(rx),
+        axisByte(ry),
+        triggerByte(lt),
+        triggerByte(rt),
+    )
+}
 
 const val MOD_LEFT_CTRL = 0x01
 const val MOD_LEFT_SHIFT = 0x02

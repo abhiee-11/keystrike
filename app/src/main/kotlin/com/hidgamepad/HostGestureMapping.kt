@@ -16,7 +16,7 @@ private val WORD = Regex("[a-z0-9]+")
  * Bluetooth names are frequently one packed token, and "pc" buried inside another word is not
  * a PC.
  */
-fun hostTypeForDeviceName(name: String, current: HostType = HostType.WINDOWS): HostType {
+fun hostTypeForDeviceName(name: String, current: HostType = HostType.OTHER): HostType {
     val words = WORD.findAll(name.lowercase()).map { it.value }.toSet()
     val androidWords = setOf(
         "tab", "tablet", "pixel", "galaxy", "android", "phone",
@@ -51,4 +51,7 @@ fun hostActionFor(direction: PadDirection, hostType: HostType): HostAction = whe
         PadDirection.LEFT -> HostAction.Consumer(ConsumerKey.AC_BACK)
         PadDirection.RIGHT -> HostAction.Consumer(ConsumerKey.AC_FORWARD)
     }
+    // No chord is right on macOS, Linux, a TV and a console alike, and a Windows chord delivered
+    // to a Mac is a real keystroke on the wrong machine. Silence is the only safe answer.
+    HostType.OTHER -> HostAction.None
 }

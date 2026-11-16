@@ -20,4 +20,18 @@ class HostGestureMappingTest {
         assertEquals(HostAction.Consumer(ConsumerKey.AC_BACK), hostActionFor(PadDirection.LEFT, HostType.ANDROID))
         assertEquals(HostAction.Consumer(ConsumerKey.AC_FORWARD), hostActionFor(PadDirection.RIGHT, HostType.ANDROID))
     }
+
+    @Test
+    fun `an unknown host gets no three finger chords`() {
+        for (direction in PadDirection.entries) {
+            assertEquals(HostAction.None, hostActionFor(direction, HostType.OTHER))
+        }
+    }
+
+    @Test
+    fun `an unrecognised device name never overwrites a manual choice`() {
+        assertEquals(HostType.WINDOWS, hostTypeForDeviceName("Jack's laptop", HostType.WINDOWS))
+        assertEquals(HostType.ANDROID, hostTypeForDeviceName("random-name", HostType.ANDROID))
+        assertEquals(HostType.OTHER, hostTypeForDeviceName("random-name", HostType.OTHER))
+    }
 }

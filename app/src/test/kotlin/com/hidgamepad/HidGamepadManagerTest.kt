@@ -34,12 +34,12 @@ class HidGamepadManagerTest {
 
     @Test
     fun `the composite profile keeps the nine byte report`() {
-        assertEquals(9, reportFor(HidProfile.COMPOSITE, GamepadState()).size)
+        assertEquals(9, reportFor(HidProfile.COMPOSITE, ButtonOrder.POSITIONAL, GamepadState()).size)
     }
 
     @Test
     fun `the gamepad only profile uses the thirteen byte report`() {
-        assertEquals(13, reportFor(HidProfile.GAMEPAD_ONLY, GamepadState()).size)
+        assertEquals(13, reportFor(HidProfile.GAMEPAD_ONLY, ButtonOrder.W3C, GamepadState()).size)
     }
 
     @Test
@@ -50,6 +50,12 @@ class HidGamepadManagerTest {
     @Test
     fun `rejected registration takes the same retry path as a thrown failure`() {
         assertEquals(RegisterRetryDecision.ScheduleRetry, registerRetryDecision(false))
+    }
+
+    @Test
+    fun `an unavailable HID profile stops instead of retrying forever`() {
+        assertEquals(HidProfileProxyDecision.AwaitServiceCallback, hidProfileProxyDecision(true))
+        assertEquals(HidProfileProxyDecision.Unsupported, hidProfileProxyDecision(false))
     }
 
     @Test

@@ -133,7 +133,9 @@ class KeyboardMouseModeTest {
         assertEquals(ControllerMode.MOUSE, controllerModeFromStorage("MOUSE"))
         assertEquals(ControllerMode.GAMEPAD, controllerModeFromStorage("NOPE"))
         assertEquals(HostType.ANDROID, hostTypeFromStorage("ANDROID"))
-        assertEquals(HostType.WINDOWS, hostTypeFromStorage(null))
+        assertEquals(HostType.OTHER, hostTypeFromStorage("OTHER"))
+        assertEquals(HostType.OTHER, hostTypeFromStorage(null))
+        assertEquals(HostType.OTHER, hostTypeFromStorage("NOPE"))
     }
 
     @Test

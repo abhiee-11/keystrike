@@ -38,4 +38,11 @@ class HostTypeSelectionTest {
         assertEquals(HostType.ANDROID, hostTypeForDeviceName("Mi 10"))
         assertEquals(HostType.ANDROID, hostTypeForDeviceName("Redmi Note 10"))
     }
+
+    @Test
+    fun `every host type has a label`() {
+        assertEquals("Windows PC", hostTitle(HostType.WINDOWS))
+        assertEquals("Android phone or tablet", hostTitle(HostType.ANDROID))
+        assertEquals("Other HID device", hostTitle(HostType.OTHER))
+    }
 }

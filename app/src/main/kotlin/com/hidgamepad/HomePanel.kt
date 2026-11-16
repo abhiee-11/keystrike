@@ -170,6 +170,15 @@ fun HomePanel(
                                     modifier = Modifier.weight(1f),
                                     compact = shortWindow,
                                 )
+                                HomeCard(
+                                    icon = { m -> MonitorIcon(m) },
+                                    title = "Other HID device",
+                                    detail = "Mac, Linux, TV: any host that speaks HID.",
+                                    selected = hostType == HostType.OTHER,
+                                    onClick = { onHostType(HostType.OTHER) },
+                                    modifier = Modifier.weight(1f),
+                                    compact = shortWindow,
+                                )
                             }
                             HomeStep.MODE -> {
                                 for (choice in HOME_MODES) {

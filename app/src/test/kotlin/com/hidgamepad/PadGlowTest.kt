@@ -1,9 +1,11 @@
 package com.hidgamepad
 
 import androidx.compose.ui.graphics.Color
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,6 +53,30 @@ class PadGlowTest {
         val dim = padGlowColor(base.copy(brightness = 0.2f), 0.5f, false, 0L)!!
         val bright = padGlowColor(base.copy(brightness = 1f), 0.5f, false, 0L)!!
         assertTrue(luminance(bright) > luminance(dim))
+    }
+
+    @Test
+    fun `only time-varying effects ask for a ticking clock`() {
+        // The pad glow used to tick at 12.5 Hz for every effect, which redrew the touchpad
+        // ~550 times a second worth of geometry even for a colour that never changes.
+        assertFalse(padGlowAnimates(PadGlowEffect.STATIC))
+        assertFalse(padGlowAnimates(PadGlowEffect.REACTIVE))
+        assertTrue(padGlowAnimates(PadGlowEffect.BREATHING))
+        assertTrue(padGlowAnimates(PadGlowEffect.COLOR_CYCLE))
+        assertTrue(padGlowAnimates(PadGlowEffect.RAINBOW))
+    }
+
+    @Test
+    fun `a static glow is identical at every instant`() {
+        // Proof the clock is unnecessary: the colour cannot change while time passes.
+        val cfg = base.copy(effect = PadGlowEffect.STATIC)
+        assertEquals(padGlowColor(cfg, 0.5f, false, 0L), padGlowColor(cfg, 0.5f, false, 5_000L))
+    }
+
+    @Test
+    fun `a reactive glow ignores time and follows the finger`() {
+        val cfg = base.copy(effect = PadGlowEffect.REACTIVE)
+        assertEquals(padGlowColor(cfg, 0.5f, true, 0L), padGlowColor(cfg, 0.5f, true, 9_000L))
     }
 
     private fun luminance(c: Color) = c.red * 0.2126f + c.green * 0.7152f + c.blue * 0.0722f

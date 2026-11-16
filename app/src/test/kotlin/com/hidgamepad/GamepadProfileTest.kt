@@ -126,55 +126,95 @@ class GamepadProfileTest {
     }
 
     @Test
-    fun `the host type chooses the profile`() {
-        // One choice to make. Android maps gamepad buttons positionally (kernel gamepad map),
-        // Windows maps them by declaration order (DirectInput), so the descriptor follows the
-        // host instead of a separate picker that can be set to a broken combination.
+    fun `every host type gets the composite descriptor`() {
+        // One descriptor for every host. A Windows PC must still receive the mouse, the
+        // keyboard and the WASD page; its gamepad button layout is a property of the report
+        // (see buttonOrderForHostType), not of the descriptor.
         assertEquals(HidProfile.COMPOSITE, profileForHostType(HostType.ANDROID))
-        assertEquals(HidProfile.GAMEPAD_ONLY, profileForHostType(HostType.WINDOWS))
+        assertEquals(HidProfile.COMPOSITE, profileForHostType(HostType.WINDOWS))
     }
 
     @Test
-    fun `switching the host type asks for a re-pair`() {
-        // Changing the connection changes the descriptor, and the host caches the descriptor
-        // at pairing time, so the switch cannot take effect until the user re-pairs.
-        val android = profileForHostType(HostType.ANDROID)
-        val windows = profileForHostType(HostType.WINDOWS)
-        assertTrue(profileNeedsRepair(current = windows, registered = android))
-        assertTrue(profileNeedsRepair(current = android, registered = windows))
-        assertFalse(profileNeedsRepair(current = android, registered = android))
-        assertFalse(profileNeedsRepair(current = windows, registered = windows))
+    fun `switching the host type never asks for a re-pair`() {
+        // Both host types register the same descriptor, so a switch cannot leave the host
+        // holding a descriptor it did not pair with.
+        assertFalse(
+            profileNeedsRepair(
+                current = profileForHostType(HostType.WINDOWS),
+                registered = profileForHostType(HostType.ANDROID),
+            ),
+        )
     }
 
     @Test
-    fun `the paired profile still wins for encoding after a host type switch`() {
-        // The host keeps the descriptor it paired with, so a switch to the Windows profile
-        // without a re-pair must still send the composite report the host can decode.
-        val android = profileForHostType(HostType.ANDROID)
-        val windows = profileForHostType(HostType.WINDOWS)
-        assertEquals(9, reportForHost(selected = windows, paired = android, state = GamepadState()).size)
-        assertEquals(13, reportForHost(selected = windows, paired = windows, state = GamepadState()).size)
+    fun `the host type chooses the gamepad button order`() {
+        assertEquals(ButtonOrder.W3C, buttonOrderForHostType(HostType.WINDOWS))
+        assertEquals(ButtonOrder.POSITIONAL, buttonOrderForHostType(HostType.ANDROID))
     }
 
     @Test
-    fun `a profile the host has not re-paired for is reported as pending`() {
-        // The host caches the descriptor at pairing time, so switching the profile only
-        // takes effect after the user removes and pairs the phone again. The app has to be
-        // able to say so, otherwise the user sees "nothing changed" and gives up.
-        assertTrue(profileNeedsRepair(current = HidProfile.COMPOSITE, registered = HidProfile.GAMEPAD_ONLY))
-        assertTrue(profileNeedsRepair(current = HidProfile.GAMEPAD_ONLY, registered = HidProfile.COMPOSITE))
-        assertFalse(profileNeedsRepair(current = HidProfile.GAMEPAD_ONLY, registered = HidProfile.GAMEPAD_ONLY))
-        assertFalse(profileNeedsRepair(current = HidProfile.COMPOSITE, registered = HidProfile.COMPOSITE))
+    fun `windows reads X and Y on the W3C positions`() {
+        val x = reportForHost(HidProfile.COMPOSITE, HidProfile.COMPOSITE, ButtonOrder.W3C, GamepadState(buttons = 1 shl Btn.X))
+        assertEquals(0x04, x[0].toInt() and 0xFF)
+        val y = reportForHost(HidProfile.COMPOSITE, HidProfile.COMPOSITE, ButtonOrder.W3C, GamepadState(buttons = 1 shl Btn.Y))
+        assertEquals(0x08, y[0].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `android keeps the canonical button positions`() {
+        val x = reportForHost(HidProfile.COMPOSITE, HidProfile.COMPOSITE, ButtonOrder.POSITIONAL, GamepadState(buttons = 1 shl Btn.X))
+        assertEquals(0x08, x[0].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `windows reads start and select on the W3C positions`() {
+        val start = reportForHost(
+            HidProfile.COMPOSITE,
+            HidProfile.COMPOSITE, ButtonOrder.W3C,
+            GamepadState(buttons = 1 shl Btn.START),
+        )
+        assertEquals(0x02, start[1].toInt() and 0xFF)
+        val select = reportForHost(
+            HidProfile.COMPOSITE,
+            HidProfile.COMPOSITE, ButtonOrder.W3C,
+            GamepadState(buttons = 1 shl Btn.SELECT),
+        )
+        assertEquals(0x01, select[1].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `no host type can produce the 13 byte gamepad only report`() {
+        // The report a composite host misparses: every host now gets the 9-byte layout.
+        for (host in HostType.entries) {
+            val profile = profileForHostType(host)
+            val report = reportForHost(profile, profile, buttonOrderForHostType(host), GamepadState())
+            assertEquals(9, report.size)
+        }
+    }
+
+    @Test
+    fun `a legacy paired host keeps its thirteen byte report until re-paired`() {
+        val report = reportForHost(
+            selected = HidProfile.COMPOSITE,
+            paired = HidProfile.GAMEPAD_ONLY,
+            order = ButtonOrder.W3C,
+            state = GamepadState(),
+        )
+        assertEquals(GAMEPAD_ONLY_REPORT_SIZE, report.size)
     }
 
     @Test
     fun `the canonical mask survives both encoders without stray bits`() {
         // The two profiles must not corrupt each other: a canonical button must land on
         // exactly one wire bit in each profile, and no unused canonical bit may leak.
-        val composite = reportFor(HidProfile.COMPOSITE, GamepadState(buttons = 1 shl Btn.X))
+        val composite = reportFor(
+            HidProfile.COMPOSITE,
+            ButtonOrder.POSITIONAL,
+            GamepadState(buttons = 1 shl Btn.X),
+        )
         assertEquals(0x08, composite[0].toInt() and 0xFF)
 
-        val only = reportFor(HidProfile.GAMEPAD_ONLY, GamepadState(buttons = 1 shl Btn.X))
+        val only = reportFor(HidProfile.GAMEPAD_ONLY, ButtonOrder.W3C, GamepadState(buttons = 1 shl Btn.X))
         assertEquals(0x04, only[0].toInt() and 0xFF)
         assertEquals(0, only[1].toInt() and 0xFF)
     }
@@ -182,49 +222,45 @@ class GamepadProfileTest {
     @Test
     fun `an empty mask produces no button bits in either profile`() {
         for (profile in HidProfile.entries) {
-            val report = reportFor(profile, GamepadState())
+            val report = reportFor(profile, ButtonOrder.POSITIONAL, GamepadState())
             assertEquals(0, report[0].toInt() and 0xFF)
             assertEquals(0, report[1].toInt() and 0xFF)
         }
     }
 
     @Test
-    fun `the paired profile falls back to the selected one on first run`() {
-        // A fresh install has no stale host cache, so the selected profile is also the one
-        // the host will be paired with; warning about a re-pair would be wrong.
-        assertEquals(HidProfile.GAMEPAD_ONLY, pairedProfileFromStorage(null, HidProfile.GAMEPAD_ONLY))
-        assertEquals(HidProfile.COMPOSITE, pairedProfileFromStorage(null, HidProfile.COMPOSITE))
-    }
-
-    @Test
-    fun `a stored paired profile survives a later profile change`() {
-        // This is the whole point of the field: after switching to GAMEPAD_ONLY the host
-        // still decodes COMPOSITE, and the app must keep remembering that until re-paired.
-        assertEquals(HidProfile.COMPOSITE, pairedProfileFromStorage("COMPOSITE", HidProfile.GAMEPAD_ONLY))
+    fun `a stored gamepad only pairing is preserved until the host is re-paired`() {
         assertEquals(HidProfile.GAMEPAD_ONLY, pairedProfileFromStorage("GAMEPAD_ONLY", HidProfile.COMPOSITE))
     }
 
     @Test
-    fun `an unrecognised stored paired profile falls back to the selected one`() {
-        assertEquals(HidProfile.GAMEPAD_ONLY, pairedProfileFromStorage("nonsense", HidProfile.GAMEPAD_ONLY))
+    fun `a stored composite pairing stays composite`() {
+        assertEquals(HidProfile.COMPOSITE, pairedProfileFromStorage("COMPOSITE", HidProfile.COMPOSITE))
     }
 
     @Test
-    fun `reports follow the paired profile not the newly selected one`() {
-        // The defect this guards: after a switch to GAMEPAD_ONLY without a re-pair, the host
-        // still decodes the 9-byte composite, so a 13-byte report is parsed as garbage.
-        val stale = reportForHost(
-            selected = HidProfile.GAMEPAD_ONLY,
-            paired = HidProfile.COMPOSITE,
-            state = GamepadState(),
-        )
-        assertEquals(9, stale.size)
-        val fresh = reportForHost(
-            selected = HidProfile.GAMEPAD_ONLY,
-            paired = HidProfile.GAMEPAD_ONLY,
-            state = GamepadState(),
-        )
-        assertEquals(13, fresh.size)
+    fun `an unrecognised stored pairing falls back to the selected one`() {
+        assertEquals(HidProfile.COMPOSITE, pairedProfileFromStorage("nonsense", HidProfile.COMPOSITE))
+    }
+
+    @Test
+    fun `an unknown host gets the generic profile and the W3C order`() {
+        assertEquals(HidProfile.COMPOSITE, profileForHostType(HostType.OTHER))
+        assertEquals(ButtonOrder.W3C, buttonOrderForHostType(HostType.OTHER))
+    }
+
+    @Test
+    fun `a fresh install defaults to the generic host`() {
+        assertEquals(HostType.OTHER, hostTypeFromStorage(null))
+        assertEquals(HostType.WINDOWS, hostTypeFromStorage("WINDOWS"))
+        assertEquals(HostType.OTHER, hostTypeFromStorage("OTHER"))
+    }
+
+    @Test
+    fun `every host type is described in the pairing instructions`() {
+        for (host in HostType.entries) {
+            assertTrue(pairInstructions(host).isNotBlank())
+        }
     }
 }
 

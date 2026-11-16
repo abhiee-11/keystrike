@@ -18,6 +18,14 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class RegisterRetryDecision { WaitForStatusCallback, ScheduleRetry }
 
+/** `getProfileProxy()` returns false when the platform cannot provide the requested profile.
+ * That is a capability failure, not a registration failure: retrying it forever wastes battery
+ * and leaves a foreground-service notification claiming the controller is active. */
+enum class HidProfileProxyDecision { AwaitServiceCallback, Unsupported }
+
+fun hidProfileProxyDecision(requestAccepted: Boolean): HidProfileProxyDecision =
+    if (requestAccepted) HidProfileProxyDecision.AwaitServiceCallback else HidProfileProxyDecision.Unsupported
+
 /** The stack can reject registration by returning false instead of throwing. Treat both as
  * the same retryable failure; a true result means onAppStatusChanged will report the state. */
 fun registerRetryDecision(accepted: Boolean): RegisterRetryDecision =
@@ -103,6 +111,9 @@ class HidGamepadManager(context: Context) {
      */
     var onRegistrationChanged: ((Boolean) -> Unit)? = null
 
+    /** Fired when this phone cannot provide the Bluetooth HID Device profile at all. */
+    var onHidDeviceUnsupported: (() -> Unit)? = null
+
     /** Whether the HID app is currently registered with the stack. */
     val isRegistered: Boolean get() = appRegistered
 
@@ -140,6 +151,13 @@ class HidGamepadManager(context: Context) {
         }
 
     /**
+     * The button positions inside the shared 9-byte gamepad report. Both host types register
+     * the same descriptor, so this is the only thing that differs between them: Windows reads
+     * the W3C layout, Android reads this app's canonical one.
+     */
+    var buttonOrder: ButtonOrder = ButtonOrder.POSITIONAL
+
+    /**
      * The profile the host was paired with. The host caches the descriptor at pairing
      * time, so this is what the host actually decodes until the user re-pairs. Reports are
      * encoded with this, never with [hidProfile], or the host parses the wrong length.
@@ -167,6 +185,20 @@ class HidGamepadManager(context: Context) {
      */
     private var stopped = false
     private var hostDevice: BluetoothDevice? = null
+
+    /**
+     * Device that connect() was called for but hasn't completed yet.
+     * Used to re-issue connect after a profile-change re-registration.
+     */
+    private var pendingConnectDevice: BluetoothDevice? = null
+
+    /**
+     * Cached connection state of [hostDevice], refreshed only on the transitions the stack
+     * reports. Calling `getConnectionState()` per HID report would put a binder round trip on
+     * the main thread for every mouse move (up to 60 per second); the value is authoritative
+     * enough between callbacks because a rejected report invalidates it (see [sendReportNow]).
+     */
+    private var hostConnState: Int = -1
     private var lastGamepadReport: ByteArray? = null
     private var lastKeyboardReport: ByteArray? = null
     private var registerRetryCount = 0
@@ -196,22 +228,29 @@ class HidGamepadManager(context: Context) {
     }
 
     /**
-     * Loads the profile that matches the connection the user chose, so a registration started
-     * by the foreground service - before the settings screen is ever opened - uses the right
-     * descriptor. The profile is derived from the host type; there is no separate pref.
+     * Loads the descriptor and button order that match the connection the user chose, so a
+     * registration started by the foreground service - before the settings screen is ever
+     * opened - uses the right one. There is no separate pref for either.
      */
     private fun loadStoredProfile() {
         val prefs = appContext.getSharedPreferences("hid_gamepad", Context.MODE_PRIVATE)
-        val profile = profileForHostType(hostTypeFromStorage(prefs.getString("host_type", null)))
+        val hostType = hostTypeFromStorage(prefs.getString("host_type", null))
+        val profile = profileForHostType(hostType)
         if (profile != hidProfile) {
             Log.i(TAG, "restoring HID profile for host type: $profile")
             hidProfile = profile
+        }
+        val order = buttonOrderForHostType(hostType)
+        if (order != buttonOrder) {
+            Log.i(TAG, "restoring gamepad button order for host type: $order")
+            buttonOrder = order
         }
         // The host's descriptor is the one it was paired with, which can lag the selection.
         val paired = pairedProfileFromStorage(prefs.getString("paired_profile", null), profile)
         if (paired != _pairedProfile.value) {
             Log.i(TAG, "restoring paired HID profile: $paired")
             _pairedProfile.value = paired
+            prefs.edit().putString("paired_profile", paired.name).apply()
         }
     }
 
@@ -228,7 +267,7 @@ class HidGamepadManager(context: Context) {
         appContext.getSharedPreferences("hid_gamepad", Context.MODE_PRIVATE)
             .edit().putString("paired_profile", profile.name).apply()
         // Re-seed so the host gets one report in the new format even before the next input.
-        lastGamepadReport = reportForHost(profile, profile, GamepadState())
+        lastGamepadReport = reportForHost(profile, profile, buttonOrder, GamepadState())
     }
 
     /**
@@ -255,6 +294,7 @@ class HidGamepadManager(context: Context) {
         appRegistered = false
         registerInFlight = false
         hostDevice = null
+        hostConnState = -1
         lastGamepadReport = null
         lastKeyboardReport = null
         stopHeartbeat()
@@ -271,6 +311,7 @@ class HidGamepadManager(context: Context) {
         val a = adapter ?: run {
             Log.w(TAG, "start(): no Bluetooth adapter — HID device unsupported")
             _status.value = Status.Unsupported
+            onHidDeviceUnsupported?.invoke()
             return
         }
         if (!a.isEnabled) {
@@ -292,11 +333,19 @@ class HidGamepadManager(context: Context) {
         Log.i(TAG, "start(): fetching HID DEVICE proxy")
         proxyPending = true
         _status.value = Status.Unregistered
-        try {
+        val proxyRequestAccepted = try {
             a.getProfileProxy(appContext, serviceListener, BluetoothProfile.HID_DEVICE)
         } catch (_: SecurityException) {
             Log.w(TAG, "start(): getProfileProxy denied — check BLUETOOTH_CONNECT")
+            false
+        }
+        if (hidProfileProxyDecision(proxyRequestAccepted) == HidProfileProxyDecision.Unsupported) {
+            Log.w(TAG, "start(): this phone does not expose the Bluetooth HID Device profile")
             proxyPending = false
+            mainHandler.removeCallbacks(retryProxy)
+            _status.value = Status.Unsupported
+            onHidDeviceUnsupported?.invoke()
+            return
         }
         // Some stacks never invoke the listener; retry the proxy fetch once in a while.
         mainHandler.removeCallbacks(retryProxy)
@@ -319,7 +368,15 @@ class HidGamepadManager(context: Context) {
             Log.i(TAG, "HID_DEVICE proxy connected")
             mainHandler.removeCallbacks(retryProxy)
             proxyPending = false
-            hidDevice = proxy as? BluetoothHidDevice
+            val hid = proxy as? BluetoothHidDevice
+            if (hid == null) {
+                Log.w(TAG, "HID_DEVICE proxy had an unexpected type: ${proxy.javaClass.name}")
+                proxyPending = false
+                _status.value = Status.Unsupported
+                onHidDeviceUnsupported?.invoke()
+                return
+            }
+            hidDevice = hid
             registerRetryCount = 0
             registerApp()
             refreshConnected("proxy connected")
@@ -332,6 +389,7 @@ class HidGamepadManager(context: Context) {
             appRegistered = false
             registerInFlight = false
             hostDevice = null
+            hostConnState = -1
             lastGamepadReport = null
             lastKeyboardReport = null
             stopHeartbeat()
@@ -349,9 +407,10 @@ class HidGamepadManager(context: Context) {
         val wasHost = hostDevice
         val replacing = hostReplacementNeedsNeutral(wasHost?.address, live.address)
         hostDevice = live
+        hostConnState = connectionStateOf(live)
         Log.i(
             TAG,
-            "active host: ${deviceName(live)}/${live.address} connState=${connectionStateOf(live)}",
+            "active host: ${deviceName(live)}/${live.address} connState=$hostConnState",
         )
         if (replacing) {
             releaseAllInputs()
@@ -370,6 +429,7 @@ class HidGamepadManager(context: Context) {
         stopHeartbeat()
         cancelConnectTimeout()
         hostDevice = null
+        hostConnState = -1
         lastGamepadReport = null
         lastKeyboardReport = null
         _status.value = if (appRegistered) Status.Registered else Status.Unregistered
@@ -440,6 +500,13 @@ class HidGamepadManager(context: Context) {
                 reregisterPending = false
                 registerRetryCount = 0
                 mainHandler.removeCallbacks(retryRegister)
+                // Re-issue pending connect after re-registration completes.
+                val pending = pendingConnectDevice
+                if (pending != null) {
+                    pendingConnectDevice = null
+                    Log.i(TAG, "re-issuing connect after profile change for ${deviceName(pending)}")
+                    connect(pending)
+                }
                 if (pluggedDevice != null) {
                     // The SDP callback can carry a stale "last plugged" device even when the
                     // link is down. Only adopt it when the authoritative state agrees.
@@ -464,6 +531,7 @@ class HidGamepadManager(context: Context) {
             } else {
                 if (hostDevice != null) releaseAllInputs()
                 hostDevice = null
+                hostConnState = -1
                 lastGamepadReport = null
                 lastKeyboardReport = null
                 _capsLockLed.value = false
@@ -615,6 +683,7 @@ class HidGamepadManager(context: Context) {
         }
         Log.i(TAG, "connect($name) -> $ok")
         if (ok) {
+            pendingConnectDevice = device
             _status.value = Status.Connecting(name)
             connectTimeoutTarget = name
             mainHandler.removeCallbacks(connectTimeout)
@@ -632,12 +701,14 @@ class HidGamepadManager(context: Context) {
     private val connectTimeout = Runnable {
         val name = connectTimeoutTarget
         connectTimeoutTarget = null
+        pendingConnectDevice = null
         if (_status.value !is Status.Connected) {
             refreshConnected("connect timeout")
             if (_status.value !is Status.Connected && name != null) {
                 Log.w(TAG, "connect to $name timed out")
                 if (hostDevice != null) releaseAllInputs()
                 hostDevice = null
+                hostConnState = -1
                 lastGamepadReport = null
                 lastKeyboardReport = null
                 _capsLockLed.value = false
@@ -668,7 +739,7 @@ class HidGamepadManager(context: Context) {
     /** Push a fresh gamepad snapshot; sends only when the report actually changed. */
     fun updateGamepad(state: GamepadState) {
         if (hostDevice == null) return
-        val report = reportForHost(hidProfile, _pairedProfile.value, state)
+        val report = reportForHost(hidProfile, _pairedProfile.value, buttonOrder, state)
         if (lastGamepadReport?.contentEquals(report) == true) return
         lastGamepadReport = report
         sendReportNow(GAMEPAD_REPORT_ID, report)
@@ -684,95 +755,58 @@ class HidGamepadManager(context: Context) {
 
     fun sendMouse(state: MouseState) {
         if (hostDevice == null) return
-        val split = state.splitIntoReports()
-        for ((index, report) in split.withIndex()) {
-            logMouseSend(
-                index = index,
-                total = split.size,
-                sourceState = state,
-                chunk = report,
-            )
-            sendReportNow(MOUSE_REPORT_ID, report.encodeReport())
+        // Relative movement must be delivered once per report: the 60 Hz path never logs, so a
+        // drag does not pay for a hex string on the main thread per chunk.
+        for (report in state.splitIntoReports()) {
+            sendReportNow(MOUSE_REPORT_ID, report.encodeReport(), log = false)
         }
-    }
-
-    private fun runtimeTargetSummary(): String {
-        val hd = hidDevice
-        val host = hostDevice
-        val connState =
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                ContextCompat.checkSelfPermission(appContext, android.Manifest.permission.BLUETOOTH_CONNECT) ==
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                if (host != null && hd != null) hd.getConnectionState(host) else -1
-            } else -1
-        return "registered=$appRegistered host=${host?.let { deviceName(it) + "/" + it.address }} hidDevice=${hd != null} connState=$connState"
-    }
-
-    private fun logMouseSend(index: Int, total: Int, sourceState: MouseState, chunk: MouseState) {
-        val host = hostDevice
-        val payload = chunk.encodeReport()
-        val payloadHex = payload.joinToString(" ") { "%02X".format(it) }
-        val splitDescription = if (total > 1) " chunk ${index + 1}/$total of source dx=${sourceState.dx} dy=${sourceState.dy}" else ""
-        Log.i(
-            TAG,
-            "MOUSE REPORT id=$MOUSE_REPORT_ID payload=[$payloadHex] length=${payload.size} " +
-                "target=${runtimeTargetSummary()}$splitDescription",
-        )
     }
 
     /**
      * @param log true for a report sent because something changed; false for the 100 ms
-     *   heartbeat, which repeats an identical payload. Logging every heartbeat costs a hex
-     *   format and a logcat write ten times a second on the main thread, and buries the
-     *   one-off lines that actually matter.
+     *   heartbeat and for the high-rate mouse path. Formatting a payload as hex and writing it
+     *   to logcat costs a string allocation per report, up to 60 times a second on the main
+     *   thread, and buries the transition lines that actually matter.
      */
     private fun sendReportNow(reportId: Int, payload: ByteArray, log: Boolean = true) {
         val device = hostDevice ?: run {
-            Log.w(TAG, "sendReportNow id=$reportId dropped: no connected host; target=${runtimeTargetSummary()}")
+            Log.w(TAG, "sendReportNow id=$reportId dropped: no connected host")
             return
         }
         val hd = hidDevice ?: run {
             Log.w(TAG, "sendReportNow id=$reportId dropped: no HID device proxy; host=${deviceName(device)}")
             return
         }
-        // sendReport() returning true only means the stack accepted the write. Gate on the
-        // authoritative connection state so a stale host reference cannot stream reports.
-        val connState = connectionStateOf(device)
+        // sendReport() returning true only means the stack accepted the write, so a stale host
+        // reference must not stream reports. The cached state is refreshed on every stack
+        // callback and by the 5 s connection poll, so this check costs no binder round trip.
+        val connState = hostConnState
         if (!hostConnectionUsable(connState)) {
             val now = System.currentTimeMillis()
             if (now - lastDeliveryDropLogAt >= 1_000) {
                 lastDeliveryDropLogAt = now
-                Log.w(
-                    TAG,
-                    "sendReportNow id=$reportId dropped: host not connected connState=$connState " +
-                        "target=${runtimeTargetSummary()}",
-                )
+                Log.w(TAG, "sendReportNow id=$reportId dropped: host not connected connState=$connState")
             }
             return
         }
         try {
             val accepted = hd.sendReport(device, reportId, payload)
-            if (log) {
-                val payloadHex = payload.joinToString(" ") { "%02X".format(it) }
-                Log.i(
-                    TAG,
-                    "sendReport id=$reportId payload=[$payloadHex] length=${payload.size} " +
-                        "target=${runtimeTargetSummary()} acceptedByAndroid=$accepted",
-                )
-            }
             if (accepted) {
                 reportsSent++
+                if (log) Log.i(TAG, "sent id=$reportId len=${payload.size}")
                 if (reportsSent % 100 == 0) Log.i(TAG, "reports sent: $reportsSent")
             } else {
-                // A stale host connection can keep the status callback alive while the stack
-                // rejects reports; make that condition visible during diagnosis.
-                Log.w(TAG, "Bluetooth stack rejected a HID report (id=$reportId, target=${runtimeTargetSummary()})")
+                // The stack refused the write even though the cached state said connected: the
+                // link died without a callback. Drop the cache and reconcile against the
+                // authoritative list, which either restores the host or clears it.
+                hostConnState = -1
+                Log.w(TAG, "Bluetooth stack rejected a HID report (id=$reportId); re-checking host")
+                mainHandler.post { refreshConnected("report rejected") }
             }
         } catch (_: IllegalArgumentException) {
-            Log.w(TAG, "sendReport id=$reportId failed: IllegalArgumentException target=${runtimeTargetSummary()}")
+            Log.w(TAG, "sendReport id=$reportId failed: IllegalArgumentException")
         } catch (_: SecurityException) {
-            Log.w(TAG, "sendReport id=$reportId failed: SecurityException target=${runtimeTargetSummary()}")
+            Log.w(TAG, "sendReport id=$reportId failed: SecurityException")
         }
     }
 
@@ -788,7 +822,7 @@ class HidGamepadManager(context: Context) {
         // Seed the neutral report so the host starts receiving a heartbeat right away,
         // even before the first input happens.
         if (lastGamepadReport == null) {
-            lastGamepadReport = reportForHost(hidProfile, _pairedProfile.value, GamepadState())
+            lastGamepadReport = reportForHost(hidProfile, _pairedProfile.value, buttonOrder, GamepadState())
         }
         if (lastKeyboardReport == null) lastKeyboardReport = KeyboardState().encodeReport()
         lastGamepadReport?.let { sendReportNow(GAMEPAD_REPORT_ID, it) }
@@ -809,7 +843,7 @@ class HidGamepadManager(context: Context) {
     fun releaseAllInputs() {
         val keyboard = KeyboardState().encodeReport()
         val mouse = MouseState().encodeReport()
-        val gamepad = reportForHost(hidProfile, _pairedProfile.value, GamepadState())
+        val gamepad = reportForHost(hidProfile, _pairedProfile.value, buttonOrder, GamepadState())
         val consumer = ConsumerState().encodeReport()
         sendReportNow(KEYBOARD_REPORT_ID, keyboard)
         sendReportNow(MOUSE_REPORT_ID, mouse)
@@ -848,6 +882,7 @@ class HidGamepadManager(context: Context) {
         appRegistered = false
         registerInFlight = false
         hostDevice = null
+        hostConnState = -1
         lastGamepadReport = null
         lastKeyboardReport = null
         _status.value = Status.Unregistered

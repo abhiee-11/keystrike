@@ -23,24 +23,43 @@ const val GAMEPAD_ONLY_REPORT_SIZE = 13
 /**
  * The profile the host was last paired with, read from storage.
  *
- * Defaults to [selected] on first run: a fresh install has no stale host cache, so the
- * profile the host type derives is also the one the host will pair with.
+ * A host caches its descriptor at pairing. Preserve an old gamepad-only pairing until the
+ * person explicitly confirms that it was re-paired; otherwise an app update would send a
+ * 9-byte composite report to a host that still expects the 13-byte gamepad-only report.
  */
 fun pairedProfileFromStorage(name: String?, selected: HidProfile): HidProfile =
     name?.let { runCatching { HidProfile.valueOf(it) }.getOrNull() } ?: selected
 
 /**
- * The HID descriptor the host needs, derived from the connection choice.
+ * The order the host expects the gamepad's buttons in, inside the shared 9-byte report.
  *
- * The two hosts want different orderings: Android's kernel maps gamepad buttons positionally,
- * so the composite descriptor's `Btn` order is correct, while Windows maps them by
- * declaration order, so the gamepad-only W3C order is correct. Deriving the profile here
- * removes the separate picker that could be set to a combination that works on neither.
+ * Both hosts map buttons positionally, but they disagree about the positions: Android's kernel
+ * wants this app's canonical order (A, B, _, X, Y …), while Windows/DirectInput expects the
+ * W3C standard layout (A, B, X, Y …). This used to be solved by registering a second,
+ * gamepad-only descriptor for Windows — which silently made the mouse, the keyboard and the
+ * WASD page dead there, because that descriptor has no such collections. The ordering is a
+ * property of the *report*, not of the descriptor, so it is applied here instead.
  */
-fun profileForHostType(hostType: HostType): HidProfile = when (hostType) {
-    HostType.ANDROID -> HidProfile.COMPOSITE
-    HostType.WINDOWS -> HidProfile.GAMEPAD_ONLY
+enum class ButtonOrder { POSITIONAL, W3C }
+
+fun buttonOrderForHostType(hostType: HostType): ButtonOrder = when (hostType) {
+    HostType.ANDROID -> ButtonOrder.POSITIONAL
+    // Anything we cannot identify gets the desktop convention: a generic HID host is far more
+    // likely a Windows/Mac/Linux box than an Android one, and a gamepad report in the wrong
+    // order scrambles the buttons on a host the user cannot fix from the phone.
+    HostType.WINDOWS, HostType.OTHER -> ButtonOrder.W3C
 }
+
+/**
+ * The HID descriptor the phone registers. Every host gets the composite descriptor
+ * (keyboard + mouse + gamepad + consumer), so no controller page is ever dead on a host that
+ * speaks HID: a Windows PC gets a working mouse, keyboard and WASD page as well as the
+ * gamepad, and Android keeps the same descriptor it always had.
+ *
+ * Windows-specific gamepad behaviour is handled by [buttonOrderForHostType], not by
+ * registering a different descriptor, so switching host type never requires a re-pair.
+ */
+fun profileForHostType(hostType: HostType): HidProfile = HidProfile.COMPOSITE
 
 /** Maps a canonical button bit to its W3C standard-layout wire bit, or -1 if unmapped. */
 fun w3cWireBit(canonicalBit: Int): Int = when (canonicalBit) {
@@ -56,6 +75,17 @@ fun w3cWireBit(canonicalBit: Int): Int = when (canonicalBit) {
     Btn.R3 -> 11
     Btn.MODE -> 12
     else -> -1
+}
+
+/** The whole button mask re-expressed in W3C positions; unmapped buttons have no slot. */
+fun w3cButtons(buttons: Int): Int {
+    var wire = 0
+    for (bit in 0..15) {
+        if (buttons and (1 shl bit) == 0) continue
+        val position = w3cWireBit(bit)
+        if (position >= 0) wire = wire or (1 shl position)
+    }
+    return wire
 }
 
 /**
@@ -87,22 +117,29 @@ fun subclassFor(profile: HidProfile): Byte = when (profile) {
     HidProfile.GAMEPAD_ONLY -> 0x02
 }
 
-/** The report the phone sends for the given profile. */
-fun reportFor(profile: HidProfile, state: GamepadState): ByteArray = when (profile) {
-    HidProfile.COMPOSITE -> state.encodeReport()
+/** The report the phone sends for the given profile and host button order. */
+fun reportFor(profile: HidProfile, order: ButtonOrder, state: GamepadState): ByteArray = when (profile) {
+    HidProfile.COMPOSITE -> state.encodeReport(order)
     HidProfile.GAMEPAD_ONLY -> encodeGamepadOnlyReport(state)
 }
 
 /**
  * The report to send for the current inputs.
  *
- * The host caches the report descriptor at pairing time, so after a profile change it still
- * decodes the profile it was paired with. Reports must follow [paired], never the newly
- * [selected] profile, until the user confirms a re-pair — otherwise the host mis-parses a
- * report of the wrong length as garbage input.
+ * [paired] is the descriptor the host actually cached. [selected] is retained as an explicit
+ * parameter to document that a changed selection does not take effect until re-pairing.
  */
-fun reportForHost(selected: HidProfile, paired: HidProfile, state: GamepadState): ByteArray =
-    reportFor(paired, state)
+fun reportForHost(
+    selected: HidProfile,
+    paired: HidProfile,
+    order: ButtonOrder,
+    state: GamepadState,
+): ByteArray {
+    // Keep selected in the contract: callers must make an intentional re-pair decision rather
+    // than accidentally sending whatever descriptor the settings screen currently shows.
+    @Suppress("UNUSED_VARIABLE") val selectedForPairing = selected
+    return reportFor(paired, order, state)
+}
 
 /**
  * Encodes a gamepad snapshot into the gamepad-only report.
@@ -112,12 +149,7 @@ fun reportForHost(selected: HidProfile, paired: HidProfile, state: GamepadState)
  * triggers, which is the order the standard layout expects.
  */
 fun encodeGamepadOnlyReport(state: GamepadState): ByteArray {
-    var wireButtons = 0
-    for (bit in 0..15) {
-        if (state.buttons and (1 shl bit) == 0) continue
-        val wire = w3cWireBit(bit)
-        if (wire >= 0) wireButtons = wireButtons or (1 shl wire)
-    }
+    val wireButtons = w3cButtons(state.buttons)
     return byteArrayOf(
         (wireButtons and 0xFF).toByte(),
         ((wireButtons shr 8) and 0xFF).toByte(),
