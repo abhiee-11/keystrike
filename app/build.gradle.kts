@@ -28,12 +28,34 @@ android {
     namespace = "com.hidgamepad"
     compileSdk = 37
 
+    // Release signing is read from local.properties, which is machine-local and git-ignored: the
+    // keystore and its passwords never enter the repository. When the entries are absent the
+    // release build is simply unsigned, so a fresh checkout still compiles.
+    val releaseStore = localProperties.getProperty("release.storeFile", "").trim()
+    val releaseStorePassword = localProperties.getProperty("release.storePassword", "").trim()
+    val releaseKeyAlias = localProperties.getProperty("release.keyAlias", "").trim()
+    val releaseKeyPassword = localProperties.getProperty("release.keyPassword", "").trim()
+    val haveReleaseKey = releaseStore.isNotEmpty() &&
+        releaseStorePassword.isNotEmpty() && releaseKeyAlias.isNotEmpty() &&
+        releaseKeyPassword.isNotEmpty() && rootProject.file(releaseStore).exists()
+
+    signingConfigs {
+        if (haveReleaseKey) {
+            create("release") {
+                storeFile = rootProject.file(releaseStore)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "com.hidgamepad"
         minSdk = 28
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
 
         buildConfigField(
             "String",
@@ -46,6 +68,13 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (haveReleaseKey) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            // The handover build ships without the maintainer's ntfy topic: the topic is a
+            // capability, not a configuration, and anyone who can read it can also read every
+            // report or spam the channel. Reports from a release build are not sent.
+            buildConfigField("String", "NTFY_TOPIC", "\"\"")
         }
 
         // Side-loadable showcase build for the portfolio page: installs straight from a

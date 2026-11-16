@@ -41,3 +41,6 @@ browser-apis.md
 # Gradle/Kotlin daemon state (generated)
 .kotlin/
 gradle/gradle-daemon-jvm.properties
+
+# release signing material, never committed
+.release/
