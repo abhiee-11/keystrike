@@ -1,0 +1,49 @@
+package com.hidgamepad
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/** The pill's body: near-black, so it reads as an island on any wallpaper. */
+private val PillBlack = Color(0xFF0B0B0F)
+
+/**
+ * Dot colour is a pure function of the phase, so "green means connected" can be tested
+ * without a device. Amber is reserved for states the user can still fix; grey is terminal.
+ */
+fun islandDotColor(phase: IslandPhase): Color = when (phase) {
+    IslandPhase.CONNECTED -> Color(0xFF34C759)
+    IslandPhase.SETUP_NEEDED -> Color(0xFFFF9F0A)
+    IslandPhase.BLUETOOTH_OFF -> Color(0xFFFF3B30)
+    IslandPhase.UNSUPPORTED -> Color(0xFF8E8E93)
+}
+
+/** The collapsed island: a black pill with one state dot. No animation while idle. */
+@Composable
+fun IslandPill(phase: IslandPhase, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(percent = 50))
+            .background(PillBlack)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(islandDotColor(phase)),
+        )
+    }
+}

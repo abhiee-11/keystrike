@@ -14,12 +14,8 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color.Companion.Black
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 
@@ -94,9 +90,13 @@ class IslandMouseService : Service() {
             return
         }
         val lifecycleOwner = OverlayLifecycleOwner()
+        val status = HidRuntime.get(applicationContext).status
         val composeView = ComposeView(this).apply {
             installOverlayOwner(lifecycleOwner)
-            setContent { CollapsedPill() }
+            setContent {
+                val current by status.collectAsState()
+                IslandPill(phase = islandPhase(current), onClick = {})
+            }
         }
         windowManager.addView(composeView, pillLayoutParams())
         owner = lifecycleOwner
@@ -177,14 +177,4 @@ class IslandMouseService : Service() {
             .addAction(Notification.Action.Builder(null, "Turn off", turnOff).build())
             .build()
     }
-}
-
-/** Task 6 placeholder: a plain black pill. Task 7 replaces this with state colours. */
-@androidx.compose.runtime.Composable
-private fun CollapsedPill() {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Black, RoundedCornerShape(percent = 50)),
-    )
 }
