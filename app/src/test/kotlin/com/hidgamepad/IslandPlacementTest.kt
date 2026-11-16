@@ -1,6 +1,8 @@
 package com.hidgamepad
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -87,5 +89,29 @@ class IslandPlacementTest {
         assertEquals("never over the clock", 114, place.y)
         assertEquals(993, place.width)
         assertEquals(912, place.height)
+    }
+
+    /**
+     * The pill is never shown in landscape, on any device: the decision is the real window
+     * shape, not an app's requested orientation and not the phone's natural one.
+     */
+    @Test
+    fun `a portrait screen shows the pill`() {
+        assertTrue(islandVisibleOn(screenWidth = 1080, screenHeight = 2400))
+    }
+
+    @Test
+    fun `a landscape screen hides the pill`() {
+        assertFalse(islandVisibleOn(screenWidth = 2400, screenHeight = 1080))
+    }
+
+    @Test
+    fun `a square screen shows the pill`() {
+        assertTrue(islandVisibleOn(screenWidth = 2000, screenHeight = 2000))
+    }
+
+    @Test
+    fun `a naturally wide tablet hides the pill`() {
+        assertFalse(islandVisibleOn(screenWidth = 2560, screenHeight = 1600))
     }
 }

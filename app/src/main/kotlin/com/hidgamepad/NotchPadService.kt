@@ -111,10 +111,11 @@ class NotchPadService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Rotation moves the cutout to another edge; re-derive it rather than trusting the old.
+        // Rotation moves the cutout to another edge — or turns the screen landscape, where the
+        // pill must vanish. Re-derive everything rather than trusting the old.
         statusBarInset = statusBarHeight()
         hole = cutoutHole(currentCutout()) ?: hole
-        applyPlacement()
+        syncOverlay()
     }
 
     override fun onDestroy() {
@@ -124,6 +125,7 @@ class NotchPadService : Service() {
 
     private fun showOverlay() {
         if (view != null || activityVisible) return
+        if (!islandVisibleOn(screenWidth(), screenHeight())) return
         if (!Settings.canDrawOverlays(this)) {
             // Without the permission there is nothing honest to show, and a service that stays
             // alive pretending otherwise would leave the Settings switch lying.
@@ -141,7 +143,7 @@ class NotchPadService : Service() {
                 // window actually has, not the one we guessed at construction time.
                 statusBarInset = statusBarFrom(insets)
                 cutoutHole(cutoutFrom(insets))?.let { hole = it }
-                applyPlacement()
+                syncOverlay()
                 insets
             }
             setContent {
@@ -266,6 +268,27 @@ class NotchPadService : Service() {
         val existing = view ?: return
         runCatching { windowManager.updateViewLayout(existing, windowParams()) }
             .onFailure { Log.w(TAG, "notchpad: could not reposition the window", it) }
+    }
+
+    /**
+     * One authority for whether the overlay view exists: portrait shows it, landscape removes
+     * it — a removed view intercepts no touches, unlike a transparent one — and the controller
+     * activity in front hides it. The service and its notification stay up through all of it,
+     * so returning to portrait brings the pill back with no restart.
+     */
+    private fun syncOverlay() {
+        if (!islandVisibleOn(screenWidth(), screenHeight())) {
+            if (view != null) {
+                collapse()
+                removeOverlay()
+            }
+            return
+        }
+        if (view == null && !activityVisible) {
+            showOverlay()
+        } else {
+            applyPlacement()
+        }
     }
 
     private fun windowParams(): WindowManager.LayoutParams {

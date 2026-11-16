@@ -126,3 +126,11 @@ fun islandPanelPlacement(
         height = height,
     )
 }
+
+/**
+ * The pill is never shown in landscape — on any device. The decision is the real window shape
+ * (the metrics the service actually draws against), never an app's requested orientation and
+ * never the phone's natural orientation, so a wide tablet and a rotated phone behave alike.
+ * A square screen counts as portrait: there is no landscape to collide with.
+ */
+fun islandVisibleOn(screenWidth: Int, screenHeight: Int): Boolean = screenWidth <= screenHeight
