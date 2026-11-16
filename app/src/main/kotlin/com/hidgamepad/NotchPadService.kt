@@ -218,6 +218,7 @@ class NotchPadService : Service() {
                     IslandPill(
                         phase = islandPhase(current),
                         dotStart = place.dotStart,
+                        pillHeight = place.height,
                         onClick = { expand() },
                     )
                 }
@@ -398,9 +399,12 @@ class NotchPadService : Service() {
             )
         }
         placement.value = place
+        // The window is the touch target, so it grows to 48 dp while the pill keeps its own
+        // height. The growth is downward only: the pill's top edge must stay on the cutout.
+        val density = resources.displayMetrics.density
         return WindowManager.LayoutParams(
             place.width,
-            place.height,
+            touchWindowHeight(place.height, density),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             commonFlags,
             PixelFormat.TRANSLUCENT,

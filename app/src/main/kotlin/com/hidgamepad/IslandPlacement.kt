@@ -188,6 +188,24 @@ object NotchPadGeometry {
 fun bestCutoutHole(vararg holes: IslandHole?): IslandHole? =
     holes.filterNotNull().maxByOrNull { it.width * it.height }
 
+/**
+ * The smallest tap target Android's own guidelines allow. The pill is drawn smaller than this,
+ * so the overlay window grows by the difference — downward only, never upward: the pill's top
+ * edge must not move off the camera it is anchored to.
+ */
+const val MIN_TOUCH_DP = 48
+
+/** The overlay window height: the pill, or one 48 dp target, whichever is taller. */
+fun touchWindowHeight(pillHeightPx: Int, density: Float): Int =
+    max(pillHeightPx, (MIN_TOUCH_DP * density).toInt())
+
+/** Where the pill's top edge sits inside the window: always the top, so nothing shifts. */
+fun touchWindowTop(pillHeightPx: Int, windowHeightPx: Int): Int = 0
+
+/** The invisible band under the pill that makes up the rest of the target. */
+fun touchWindowBottomBand(pillHeightPx: Int, windowHeightPx: Int): Int =
+    (windowHeightPx - pillHeightPx).coerceAtLeast(0)
+
 /** A rectangle in preview-canvas coordinates (floats: the preview is scaled, not pixel-exact). */
 data class IslandPreviewRect(
     val left: Float,

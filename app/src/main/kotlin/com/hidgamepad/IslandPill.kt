@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,13 +32,21 @@ fun islandDotColor(phase: IslandPhase): Color = when (phase) {
     IslandPhase.UNSUPPORTED -> Color(0xFF8E8E93)
 }
 
-/** The collapsed island: a black pill with one state dot, sitting beside the camera hole. */
+/**
+ * The collapsed island: a black pill with one state dot, sitting beside the camera hole.
+ *
+ * [pillHeight] is the pill itself, in pixels. The overlay window is taller — at least 48 dp, so
+ * the target is comfortable — so the pill is drawn at its own height at the window's top edge
+ * and the extra band below stays invisible while still being tappable.
+ */
 @Composable
-fun IslandPill(phase: IslandPhase, dotStart: Int, onClick: () -> Unit) {
-    val dotStartDp = with(LocalDensity.current) { dotStart.toDp() }
+fun IslandPill(phase: IslandPhase, dotStart: Int, pillHeight: Int = 0, onClick: () -> Unit) {
+    val density = LocalDensity.current
+    val dotStartDp = with(density) { dotStart.toDp() }
     Box(
         Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            .then(if (pillHeight > 0) Modifier.height(with(density) { pillHeight.toDp() }) else Modifier.fillMaxSize())
             .clip(RoundedCornerShape(percent = 50))
             .background(PillBlack)
             .clickable(onClick = onClick),
