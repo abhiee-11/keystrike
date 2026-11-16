@@ -303,6 +303,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * The pill would collide with the controller's own top bar, so the activity tells the
+     * service when it is in front. The sends are guarded by the same check the switch uses —
+     * starting a service the user turned off would be a lie — and wrapped, because by onStop
+     * this app may already count as background on Android 12+.
+     */
+    override fun onStart() {
+        super.onStart()
+        if (notchPadOn(this)) {
+            runCatching {
+                startService(
+                    Intent(this, NotchPadService::class.java)
+                        .setAction(NotchPadService.ACTION_ACTIVITY_VISIBLE),
+                )
+            }.onFailure { Log.w("HidGamepad", "activity: could not tell NotchPad we are visible", it) }
+        }
+    }
+
+    override fun onStop() {
+        if (notchPadOn(this)) {
+            runCatching {
+                startService(
+                    Intent(this, NotchPadService::class.java)
+                        .setAction(NotchPadService.ACTION_ACTIVITY_HIDDEN),
+                )
+            }.onFailure { Log.w("HidGamepad", "activity: could not tell NotchPad we are hidden", it) }
+        }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         reconcileNotchPad()

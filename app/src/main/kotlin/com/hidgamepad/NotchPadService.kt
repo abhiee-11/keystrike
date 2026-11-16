@@ -43,6 +43,8 @@ class NotchPadService : Service() {
         const val ACTION_SHOW = "com.hidgamepad.action.NOTCHPAD_SHOW"
         const val ACTION_HIDE = "com.hidgamepad.action.NOTCHPAD_HIDE"
         const val ACTION_TURN_OFF = "com.hidgamepad.action.NOTCHPAD_TURN_OFF"
+        const val ACTION_ACTIVITY_VISIBLE = "com.hidgamepad.action.NOTCHPAD_ACTIVITY_VISIBLE"
+        const val ACTION_ACTIVITY_HIDDEN = "com.hidgamepad.action.NOTCHPAD_ACTIVITY_HIDDEN"
 
         private const val PREFS = "hid_gamepad"
         const val KEY_ON = "island_mouse_on"
@@ -71,6 +73,9 @@ class NotchPadService : Service() {
     /** Collapsed pill or expanded panel. The window changes size; it is never re-added. */
     private val expanded = mutableStateOf(false)
 
+    /** The controller activity is in front: the pill hides (service stays alive). */
+    private var activityVisible = false
+
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WindowManager::class.java)
@@ -88,6 +93,15 @@ class NotchPadService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_HIDE -> removeOverlay()
+            ACTION_ACTIVITY_VISIBLE -> {
+                activityVisible = true
+                collapse()
+                removeOverlay()
+            }
+            ACTION_ACTIVITY_HIDDEN -> {
+                activityVisible = false
+                showOverlay()
+            }
             else -> showOverlay()
         }
         return START_STICKY
@@ -109,7 +123,7 @@ class NotchPadService : Service() {
     }
 
     private fun showOverlay() {
-        if (view != null) return
+        if (view != null || activityVisible) return
         if (!Settings.canDrawOverlays(this)) {
             // Without the permission there is nothing honest to show, and a service that stays
             // alive pretending otherwise would leave the Settings switch lying.
