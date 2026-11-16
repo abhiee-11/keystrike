@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
 /** The pill's body: near-black, so it reads as an island on any wallpaper. */
@@ -28,19 +30,21 @@ fun islandDotColor(phase: IslandPhase): Color = when (phase) {
     IslandPhase.UNSUPPORTED -> Color(0xFF8E8E93)
 }
 
-/** The collapsed island: a black pill with one state dot. No animation while idle. */
+/** The collapsed island: a black pill with one state dot, sitting beside the camera hole. */
 @Composable
-fun IslandPill(phase: IslandPhase, onClick: () -> Unit) {
+fun IslandPill(phase: IslandPhase, dotStart: Int, onClick: () -> Unit) {
+    val dotStartDp = with(LocalDensity.current) { dotStart.toDp() }
     Box(
         Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(percent = 50))
             .background(PillBlack)
             .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.CenterStart,
     ) {
         Box(
             Modifier
+                .offset(x = dotStartDp)
                 .size(7.dp)
                 .clip(CircleShape)
                 .background(islandDotColor(phase)),

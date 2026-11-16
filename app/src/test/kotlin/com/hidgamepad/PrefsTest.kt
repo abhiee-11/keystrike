@@ -44,11 +44,11 @@ class PrefsTest {
     }
 
     @Test
-    fun `the island switch is off without the overlay permission`() {
+    fun `the NotchPad switch is off without the overlay permission`() {
         // A stored "on" without the system permission must read as off, or the switch lies.
-        assertEquals(false, islandMouseEnabled(stored = true, canDrawOverlays = false))
-        assertEquals(true, islandMouseEnabled(stored = true, canDrawOverlays = true))
-        assertEquals(false, islandMouseEnabled(stored = false, canDrawOverlays = true))
+        assertEquals(false, notchPadEnabled(stored = true, canDrawOverlays = false))
+        assertEquals(true, notchPadEnabled(stored = true, canDrawOverlays = true))
+        assertEquals(false, notchPadEnabled(stored = false, canDrawOverlays = true))
     }
 }
 

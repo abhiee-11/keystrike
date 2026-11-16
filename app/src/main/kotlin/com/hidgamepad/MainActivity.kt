@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
     private var hidEnabled by mutableStateOf(true)
 
     /** The floating island: on only when the pref is on *and* the overlay permission is held. */
-    private var islandSwitchOn by mutableStateOf(false)
+    private var notchPadSwitchOn by mutableStateOf(false)
     private var overlayGranted by mutableStateOf(false)
 
     private val permissionLauncher =
@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
      * switch on, so the switch opens the system grant screen and stays off until the user comes
      * back and grants it.
      */
-    private fun updateIslandMouse(on: Boolean) {
+    private fun updateNotchPad(on: Boolean) {
         overlayGranted = Settings.canDrawOverlays(this)
         if (on && !overlayGranted) {
             Log.i("HidGamepad", "activity: island needs the overlay permission")
@@ -153,28 +153,28 @@ class MainActivity : ComponentActivity() {
             )
             return
         }
-        setIslandMouse(this, on)
-        islandSwitchOn = islandMouseOn(this)
+        setNotchPad(this, on)
+        notchPadSwitchOn = notchPadOn(this)
     }
 
     /**
      * Brings the island in line with what is stored and what the system allows. Runs on every
      * resume, so a permission revoked in system settings cannot leave the switch reading ON.
      */
-    private fun reconcileIslandMouse() {
+    private fun reconcileNotchPad() {
         overlayGranted = Settings.canDrawOverlays(this)
-        val stored = islandMouseStored(this)
+        val stored = notchPadStored(this)
         if (stored && overlayGranted) {
-            IslandMouseService.start(this)
+            NotchPadService.start(this)
         } else {
-            IslandMouseService.stop(this)
+            NotchPadService.stop(this)
             if (stored) {
                 // Permission was revoked: stop lying about the switch.
                 getSharedPreferences("hid_gamepad", MODE_PRIVATE)
-                    .edit().putBoolean(IslandMouseService.KEY_ON, false).apply()
+                    .edit().putBoolean(NotchPadService.KEY_ON, false).apply()
             }
         }
-        islandSwitchOn = islandMouseEnabled(stored, overlayGranted)
+        notchPadSwitchOn = notchPadEnabled(stored, overlayGranted)
     }
 
     private fun readHidEnabled(): Boolean {
@@ -202,7 +202,7 @@ class MainActivity : ComponentActivity() {
         )
         hidEnabled = readHidEnabled()
         overlayGranted = Settings.canDrawOverlays(this)
-        islandSwitchOn = islandMouseOn(this)
+        notchPadSwitchOn = notchPadOn(this)
 
         val btFilter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -268,9 +268,9 @@ class MainActivity : ComponentActivity() {
                         onConfirmRepair = { manager.confirmRepaired() },
                         hidEnabled = hidEnabled,
                         onHidEnabledChange = { updateHidEnabled(it) },
-                        islandMouseOn = islandSwitchOn,
-                        islandMousePermission = overlayGranted,
-                        onIslandMouseChange = { updateIslandMouse(it) },
+                        notchPadOn = notchPadSwitchOn,
+                        notchPadPermission = overlayGranted,
+                        onNotchPadChange = { updateNotchPad(it) },
                         capsLockLed = capsLockLed,
                     )
                 } else {
@@ -305,7 +305,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        reconcileIslandMouse()
+        reconcileNotchPad()
         val granted = hasRequiredPermissions()
         if (granted != permissionsGranted) permissionsGranted = granted
         if (!granted) {

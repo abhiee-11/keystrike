@@ -69,6 +69,10 @@ class HidControllerService : Service() {
         runtime.onRegistrationChanged = { registered ->
             if (registered) showForeground()
         }
+        runtime.onHidDeviceUnsupported = {
+            Log.w(TAG, "service: Bluetooth HID Device is unsupported; stopping service")
+            stopSelf()
+        }
         runtime.start()
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -103,6 +107,7 @@ class HidControllerService : Service() {
         Log.i(TAG, "service: onDestroy — unregistering HID runtime")
         mainHandler.removeCallbacks(foregroundFallback)
         HidRuntime.get(this).onRegistrationChanged = null
+        HidRuntime.get(this).onHidDeviceUnsupported = null
         try {
             unregisterReceiver(bluetoothStateReceiver)
         } catch (_: IllegalArgumentException) {

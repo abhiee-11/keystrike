@@ -61,7 +61,7 @@
           the app being controlled is the whole point.
         -->
         <service
-            android:name=".IslandMouseService"
+            android:name=".NotchPadService"
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
