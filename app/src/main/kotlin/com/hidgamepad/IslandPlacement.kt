@@ -41,6 +41,14 @@ private const val STATUS_BAR_GAP_DP = 8
  * the hole with a small margin (the dot sits beside it); on a side edge — landscape — it follows
  * the hole to that edge. Without a cutout it falls back to the top centre under the status bar.
  */
+/**
+ * A cutout that reaches a corner cannot host an island: centring a pill on a hole at (0,0)
+ * would hang most of it off the glass. Deliberate rule — such a cutout falls back to the
+ * ordinary top centre under the status bar, exactly like a phone with no cutout at all.
+ */
+fun islandHoleTouchesCorner(hole: IslandHole, screenWidth: Int): Boolean =
+    hole.top <= 0 && (hole.left <= 0 || hole.right >= screenWidth)
+
 fun islandPlacement(
     cutout: IslandHole?,
     screenWidth: Int,
@@ -56,7 +64,7 @@ fun islandPlacement(
     val height = dp(PILL_HEIGHT_DP)
     val hole = cutout?.takeIf { it.width > 0 && it.height > 0 }
 
-    if (hole == null) {
+    if (hole == null || islandHoleTouchesCorner(hole, screenWidth)) {
         val width = dp(FALLBACK_WIDTH_DP)
         return IslandPlacement(
             x = ((screenWidth - width) / 2).coerceAtLeast(0),
