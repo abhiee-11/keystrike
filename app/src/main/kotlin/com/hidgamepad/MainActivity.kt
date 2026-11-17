@@ -155,6 +155,22 @@ class MainActivity : ComponentActivity() {
         }
         setNotchPad(this, on)
         notchPadSwitchOn = notchPadOn(this)
+        if (on) {
+            // onStart already ran for this visit, so the service has no other way to learn the
+            // app is in front at the moment the switch is flipped. Without this the pill would
+            // be drawn over the Settings screen we are looking at.
+            notifyActivityVisible()
+        }
+    }
+
+    private fun notifyActivityVisible() {
+        if (!notchPadOn(this)) return
+        runCatching {
+            startService(
+                Intent(this, NotchPadService::class.java)
+                    .setAction(NotchPadService.ACTION_ACTIVITY_VISIBLE),
+            )
+        }.onFailure { Log.w("HidGamepad", "activity: could not tell NotchPad we are visible", it) }
     }
 
     /**
@@ -311,14 +327,7 @@ class MainActivity : ComponentActivity() {
      */
     override fun onStart() {
         super.onStart()
-        if (notchPadOn(this)) {
-            runCatching {
-                startService(
-                    Intent(this, NotchPadService::class.java)
-                        .setAction(NotchPadService.ACTION_ACTIVITY_VISIBLE),
-                )
-            }.onFailure { Log.w("HidGamepad", "activity: could not tell NotchPad we are visible", it) }
-        }
+        notifyActivityVisible()
     }
 
     override fun onStop() {

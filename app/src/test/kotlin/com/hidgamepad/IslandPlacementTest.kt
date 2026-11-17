@@ -28,7 +28,7 @@ class IslandPlacementTest {
         assertEquals("the pill sits on the top edge", 0, place.y)
         assertEquals("the dot starts after the left pad, the hole and the gap", 147, place.dotStart)
         assertEquals(186, place.width)
-        assertEquals(102, place.height)
+        assertEquals("slim like a Dynamic Island: the hole, not hole plus a gap", 72, place.height)
         // The lens must be dead centre of the pill, the way a Dynamic Island wraps a camera:
         // hole centre 540, so a 186-wide pill starts at 447 and the hole sits at its middle.
         assertEquals("the hole is centred in the pill", 540, place.x + place.width / 2)
@@ -49,7 +49,7 @@ class IslandPlacementTest {
         assertEquals(432, place.x)
         assertEquals("below the status bar, not on it", 114, place.y)
         assertEquals(216, place.width)
-        assertEquals(102, place.height)
+        assertEquals("the default height is slim", 72, place.height)
         assertEquals("the dot is centred when there is no hole to avoid", 97, place.dotStart)
     }
 
@@ -63,7 +63,7 @@ class IslandPlacementTest {
             density = density,
         )
         assertEquals(0, place.x)
-        assertEquals("vertically centred on the hole", 979, place.y)
+        assertEquals("vertically centred on the hole", 994, place.y)
         assertEquals(144, place.width)
     }
 
@@ -77,7 +77,20 @@ class IslandPlacementTest {
             density = density,
         )
         assertEquals(2256, place.x)
-        assertEquals(979, place.y)
+        assertEquals(994, place.y)
+    }
+
+    @Test
+    fun `a tall top camera bar still gets a slim island`() {
+        val place = islandPlacement(
+            cutout = IslandHole(100, 0, 900, 900),
+            screenWidth = screenWidth,
+            screenHeight = screenHeight,
+            statusBarInset = statusBar,
+            density = density,
+        )
+        assertEquals("a top hole stays on the top edge", 0, place.y)
+        assertEquals("the pill is capped, not drawn at the hole's height", 144, place.height)
     }
 
     @Test
@@ -127,7 +140,7 @@ class IslandPlacementTest {
             IslandAnchor.RIGHT to 1080 - 144,
         )) {
             val place = islandCustomPlacement(
-                custom = PillCustomization(anchor = anchor, widthDp = 48, heightDp = 34, offsetYDp = 8),
+                custom = PillCustomization(anchor = anchor, widthDp = 48, heightDp = 24, offsetYDp = 8),
                 screenWidth = screenWidth,
                 screenHeight = screenHeight,
                 density = density,
@@ -135,7 +148,7 @@ class IslandPlacementTest {
             assertEquals("anchor $anchor", expectedX, place.x)
             assertEquals("the drop is measured from the top of the screen", 24, place.y)
             assertEquals(144, place.width)
-            assertEquals(102, place.height)
+            assertEquals(72, place.height)
             assertEquals("the dot is centred", (144 - 21) / 2, place.dotStart)
         }
     }

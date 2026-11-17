@@ -63,6 +63,32 @@ fun shouldSelfHealProxy(stopped: Boolean, bluetoothEnabled: Boolean): Boolean =
     !stopped && bluetoothEnabled
 
 /**
+ * The label used for a host in logcat. A Bluetooth name identifies somebody's device, and an
+ * address identifies it even when the name is absent, so release logs get only the word "host".
+ * Debug builds keep the friendly name to make development possible.
+ */
+fun hostLogLabel(name: String?, address: String?, debug: Boolean): String = when {
+    !debug -> "host"
+    name.isNullOrBlank() -> "unnamed-host"
+    else -> name
+}
+
+/**
+ * `registerApp()` returning true only means the stack accepted the request. If the status
+ * callback never arrives, registration is stuck in flight and must be retried; once the
+ * callback has set [appRegistered], a watchdog must leave it alone.
+ */
+fun shouldRetryStalledRegistration(
+    accepted: Boolean,
+    appRegistered: Boolean,
+    registerInFlight: Boolean,
+): Boolean = accepted && !appRegistered && registerInFlight
+
+/** A proxy callback from a previous fetch must not overwrite the current proxy's state. */
+fun shouldIgnoreProxyCallback(currentGeneration: Int, callbackGeneration: Int): Boolean =
+    callbackGeneration != currentGeneration
+
+/**
  * The HID state as a plain word, with no device name in it.
  *
  * The status *line* names the host — that is right on screen, where the user is looking at
@@ -129,6 +155,8 @@ class HidGamepadManager(context: Context) {
     private val RETRY_MAX_MS = 10_000L
     /** How long connect() is allowed to sit in CONNECTING before we give up. */
     private val CONNECT_TIMEOUT_MS = 10_000L
+    /** A registerApp() acceptance with no status callback within this long is a wedge. */
+    private val REGISTRATION_WATCHDOG_MS = 8_000L
 
     private var hidDevice: BluetoothHidDevice? = null
     private var appRegistered = false
@@ -177,6 +205,8 @@ class HidGamepadManager(context: Context) {
      * the stack rejects the duplicate and schedules a spurious retry. */
     private var registerInFlight = false
     private var proxyPending = false
+    /** Incremented for every proxy fetch so callbacks from an older fetch can be discarded. */
+    private var proxyGeneration = 0
 
     /**
      * True after an explicit [stop]. The proxy teardown in [stop] fires
@@ -281,6 +311,7 @@ class HidGamepadManager(context: Context) {
         reregisterPending = true
         Log.i(TAG, "re-registering for profile $hidProfile")
         mainHandler.removeCallbacks(retryRegister)
+        mainHandler.removeCallbacks(registrationWatchdog)
         registerRetryCount = 0
         try {
             // lint wants the check inline; do it explicitly rather than through the helper.
@@ -333,8 +364,10 @@ class HidGamepadManager(context: Context) {
         Log.i(TAG, "start(): fetching HID DEVICE proxy")
         proxyPending = true
         _status.value = Status.Unregistered
+        proxyGeneration++
+        val generation = proxyGeneration
         val proxyRequestAccepted = try {
-            a.getProfileProxy(appContext, serviceListener, BluetoothProfile.HID_DEVICE)
+            a.getProfileProxy(appContext, newServiceListener(generation), BluetoothProfile.HID_DEVICE)
         } catch (_: SecurityException) {
             Log.w(TAG, "start(): getProfileProxy denied — check BLUETOOTH_CONNECT")
             false
@@ -363,8 +396,30 @@ class HidGamepadManager(context: Context) {
         if (hidDevice != null && !appRegistered) registerApp()
     }
 
-    private val serviceListener = object : BluetoothProfile.ServiceListener {
+    /** Breaks a registerApp() that the stack accepted but never confirmed with a callback. */
+    private val registrationWatchdog = Runnable {
+        if (shouldRetryStalledRegistration(
+                accepted = true,
+                appRegistered = appRegistered,
+                registerInFlight = registerInFlight,
+            )
+        ) {
+            Log.w(TAG, "registerApp accepted but no status callback — retrying")
+            registerInFlight = false
+            scheduleRegisterRetry()
+        }
+    }
+
+    /**
+     * A fresh listener per fetch carries its generation number. A slow callback from a proxy
+     * that was already replaced must not install stale state or fire a second unsupported event.
+     */
+    private fun newServiceListener(generation: Int) = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            if (shouldIgnoreProxyCallback(proxyGeneration, generation)) {
+                Log.w(TAG, "ignoring HID_DEVICE proxy connected from stale generation $generation")
+                return
+            }
             Log.i(TAG, "HID_DEVICE proxy connected")
             mainHandler.removeCallbacks(retryProxy)
             proxyPending = false
@@ -383,11 +438,17 @@ class HidGamepadManager(context: Context) {
         }
 
         override fun onServiceDisconnected(profile: Int) {
+            if (shouldIgnoreProxyCallback(proxyGeneration, generation)) {
+                Log.w(TAG, "ignoring HID_DEVICE proxy disconnect from stale generation $generation")
+                return
+            }
             // Proxy died (BT turned off, crash of BT stack): drop state, activity will restart us.
             Log.i(TAG, "HID_DEVICE service disconnected")
+            mainHandler.removeCallbacks(registrationWatchdog)
             hidDevice = null
             appRegistered = false
             registerInFlight = false
+            pendingConnectDevice = null
             hostDevice = null
             hostConnState = -1
             lastGamepadReport = null
@@ -408,13 +469,13 @@ class HidGamepadManager(context: Context) {
         val replacing = hostReplacementNeedsNeutral(wasHost?.address, live.address)
         hostDevice = live
         hostConnState = connectionStateOf(live)
-        Log.i(
-            TAG,
-            "active host: ${deviceName(live)}/${live.address} connState=$hostConnState",
-        )
+        Log.i(TAG, "active host: ${hostLabel(live)} connState=$hostConnState")
         if (replacing) {
             releaseAllInputs()
         }
+        // The host is live now; a pending connect for it (or a stale one for a replaced host)
+        // must not be re-issued after a later re-registration.
+        pendingConnectDevice = null
         emptyTruthChecks = 0
         _status.value = Status.Connected(deviceName(live))
         startHeartbeat()
@@ -493,6 +554,7 @@ class HidGamepadManager(context: Context) {
     private val hidCallback = object : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
             Log.i(TAG, "onAppStatusChanged registered=$registered plugged=${pluggedDevice?.let { hostLabel(it) }}")
+            mainHandler.removeCallbacks(registrationWatchdog)
             registerInFlight = false
             appRegistered = registered
             onRegistrationChanged?.invoke(registered)
@@ -516,7 +578,7 @@ class HidGamepadManager(context: Context) {
                     } else {
                         Log.i(
                             TAG,
-                            "ignoring plugged=${deviceName(pluggedDevice)} connState=$connState " +
+                            "ignoring plugged=${hostLabel(pluggedDevice)} connState=$connState " +
                                 "(not an authoritative CONNECTED)",
                         )
                         refreshConnected("app registered, plugged not connected")
@@ -593,7 +655,7 @@ class HidGamepadManager(context: Context) {
         ) {
             Log.i(
                 TAG,
-                "onSetReport type=$reportType id=$reportId from=${deviceName(device)} len=${report.size}",
+                "onSetReport type=$reportType id=$reportId from=${hostLabel(device)} len=${report.size}",
             )
             if (reportType == BluetoothHidDevice.REPORT_TYPE_OUTPUT && reportId.toInt() == KEYBOARD_REPORT_ID) {
                 updateCapsLockLed(report)
@@ -603,7 +665,7 @@ class HidGamepadManager(context: Context) {
         override fun onInterruptData(device: BluetoothDevice, reportId: Byte, data: ByteArray) {
             Log.i(
                 TAG,
-                "onInterruptData id=$reportId from=${deviceName(device)} len=${data.size}",
+                "onInterruptData id=$reportId from=${hostLabel(device)} len=${data.size}",
             )
             if (reportId.toInt() == KEYBOARD_REPORT_ID) {
                 updateCapsLockLed(data)
@@ -631,8 +693,12 @@ class HidGamepadManager(context: Context) {
      * A host's Bluetooth name is personal data: it names somebody's PC. It reaches logcat only in
      * debug builds; a release build logs the word host instead.
      */
-    private fun hostLabel(device: BluetoothDevice?): String =
-        if (BuildConfig.DEBUG) device?.let { deviceName(it) } ?: "none" else "host"
+    private fun hostLabel(device: BluetoothDevice?): String {
+        if (device == null) return hostLogLabel(null, null, BuildConfig.DEBUG)
+        val name = try { device.name } catch (_: SecurityException) { null }
+        val address = try { device.address } catch (_: SecurityException) { null }
+        return hostLogLabel(name, address, BuildConfig.DEBUG)
+    }
 
     fun registerApp() {
         val hd = hidDevice ?: return
@@ -661,6 +727,11 @@ class HidGamepadManager(context: Context) {
             registerInFlight = false
             _status.value = Status.Unregistered
             scheduleRegisterRetry()
+        } else {
+            // Acceptance is not confirmation. If onAppStatusChanged never arrives, retry
+            // instead of leaving the foreground notification waiting forever.
+            mainHandler.removeCallbacks(registrationWatchdog)
+            mainHandler.postDelayed(registrationWatchdog, REGISTRATION_WATCHDOG_MS)
         }
     }
 
@@ -688,7 +759,7 @@ class HidGamepadManager(context: Context) {
         } catch (_: IllegalStateException) {
             false
         }
-        Log.i(TAG, "connect($name) -> $ok")
+        Log.i(TAG, "connect(${hostLabel(device)}) -> $ok")
         if (ok) {
             pendingConnectDevice = device
             _status.value = Status.Connecting(name)
@@ -712,7 +783,7 @@ class HidGamepadManager(context: Context) {
         if (_status.value !is Status.Connected) {
             refreshConnected("connect timeout")
             if (_status.value !is Status.Connected && name != null) {
-                Log.w(TAG, "connect to $name timed out")
+                Log.w(TAG, "connect attempt timed out")
                 if (hostDevice != null) releaseAllInputs()
                 hostDevice = null
                 hostConnState = -1
@@ -870,6 +941,8 @@ class HidGamepadManager(context: Context) {
         releaseAllInputs()
         mainHandler.removeCallbacks(retryProxy)
         mainHandler.removeCallbacks(retryRegister)
+        mainHandler.removeCallbacks(registrationWatchdog)
+        pendingConnectDevice = null
         hidDevice?.let { hd ->
             try {
                 if (appRegistered && (

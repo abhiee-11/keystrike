@@ -104,6 +104,36 @@ class HidGamepadManagerTest {
     }
 
     @Test
+    fun `the fallback notification does not claim the controller is registered`() {
+        val (title, text) = foregroundCopy(registered = false)
+        assertFalse("title '$title' claims active", title.contains("active", ignoreCase = true))
+        assertFalse("text '$text' claims registered", text.contains("registered", ignoreCase = true))
+        val ready = foregroundCopy(registered = true)
+        assertTrue(ready.first.contains("active", ignoreCase = true))
+        assertTrue(ready.second.contains("registered", ignoreCase = true))
+    }
+
+    @Test
+    fun `host labels in logs never contain a name or an address in release builds`() {
+        assertEquals("host", hostLogLabel("Pixel 8", "aa:bb:cc:dd:ee:ff", debug = false))
+        assertEquals("Pixel 8", hostLogLabel("Pixel 8", "aa:bb:cc:dd:ee:ff", debug = true))
+        assertEquals("unnamed-host", hostLogLabel(null, "aa:bb:cc:dd:ee:ff", debug = true))
+    }
+
+    @Test
+    fun `an accepted registration with no callback is retried once it stalls`() {
+        assertTrue(shouldRetryStalledRegistration(accepted = true, appRegistered = false, registerInFlight = true))
+        assertFalse(shouldRetryStalledRegistration(accepted = true, appRegistered = true, registerInFlight = true))
+        assertFalse(shouldRetryStalledRegistration(accepted = false, appRegistered = false, registerInFlight = false))
+    }
+
+    @Test
+    fun `a callback from an older proxy is ignored`() {
+        assertTrue(shouldIgnoreProxyCallback(currentGeneration = 2, callbackGeneration = 1))
+        assertFalse(shouldIgnoreProxyCallback(currentGeneration = 2, callbackGeneration = 2))
+    }
+
+    @Test
     fun `a stopped manager never self-heals its HID proxy`() {
         // stop() closes the proxy, which fires onServiceDisconnected; without this guard the
         // 3 s self-heal re-registers the HID device and the master switch turns itself back on.

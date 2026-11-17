@@ -17,6 +17,16 @@ import android.os.Looper
 import android.util.Log
 
 /**
+ * Notification copy follows the real registration state. The fallback notification shown
+ * before the registration callback must not claim the controller is active and registered.
+ */
+fun foregroundCopy(registered: Boolean): Pair<String, String> = if (registered) {
+    "HID Controller active" to "Bluetooth HID controller is registered"
+} else {
+    "HID Controller starting" to "Waiting for the Bluetooth controller"
+}
+
+/**
  * Keeps the HID registration alive across activity backgrounding.
  *
  * Android documents that a HID Device app can be unregistered when it leaves the foreground.
@@ -33,9 +43,9 @@ class HidControllerService : Service() {
 
         /**
          * The platform kills a service that was started with startForegroundService if it does
-         * not call startForeground within ~5 s. The notification is meant to appear only after
-         * registration succeeds, so this fallback fires just before that deadline if the
-         * registration callback has not arrived yet.
+         * not call startForeground within ~5 s. This fallback fires just before that deadline
+         * if the registration callback has not arrived; its copy says "starting", not "active",
+         * and it is replaced as soon as the real registration state is known.
          */
         const val FOREGROUND_FALLBACK_MS = 4_000L
     }
@@ -43,7 +53,9 @@ class HidControllerService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var foregroundShown = false
 
-    private val foregroundFallback = Runnable { showForeground() }
+    private val foregroundFallback = Runnable {
+        showForeground(HidRuntime.get(this@HidControllerService).isRegistered)
+    }
 
     /**
      * The activity receiver only exists while the UI exists. Without this service-level
@@ -67,7 +79,7 @@ class HidControllerService : Service() {
         Log.i(TAG, "service: onCreate — starting HID runtime")
         val runtime = HidRuntime.get(this)
         runtime.onRegistrationChanged = { registered ->
-            if (registered) showForeground()
+            showForeground(registered)
         }
         runtime.onHidDeviceUnsupported = {
             Log.w(TAG, "service: Bluetooth HID Device is unsupported; stopping service")
@@ -81,18 +93,23 @@ class HidControllerService : Service() {
             registerReceiver(bluetoothStateReceiver, filter)
         }
         createNotificationChannel()
-        // The service exists only to keep a registered HID app alive, so the notification is
-        // shown once registration succeeds — never while the app is still unregistered.
-        if (runtime.isRegistered) showForeground()
+        // Show the accurate notification immediately when registration is already up; otherwise
+        // the timed fallback shows neutral "starting" copy until the callback arrives.
+        if (runtime.isRegistered) showForeground(registered = true)
         mainHandler.postDelayed(foregroundFallback, FOREGROUND_FALLBACK_MS)
     }
 
-    private fun showForeground() {
-        if (foregroundShown) return
-        foregroundShown = true
+    private fun showForeground(registered: Boolean) {
         mainHandler.removeCallbacks(foregroundFallback)
-        Log.i(TAG, "service: HID registered — showing the persistent notification")
-        startForeground(NOTIFICATION_ID, buildNotification())
+        val notification = buildNotification(registered)
+        if (foregroundShown) {
+            // The timed fallback may have shown the neutral copy before the callback arrived.
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+            return
+        }
+        foregroundShown = true
+        Log.i(TAG, "service: showing the persistent notification (registered=$registered)")
+        startForeground(NOTIFICATION_ID, notification)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -137,7 +154,7 @@ class HidControllerService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(registered: Boolean): Notification {
         val pendingIntent = Intent(this, MainActivity::class.java).let {
             android.app.PendingIntent.getActivity(
                 this,
@@ -146,10 +163,11 @@ class HidControllerService : Service() {
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
             )
         }
+        val (title, text) = foregroundCopy(registered)
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setContentTitle("HID Controller active")
-            .setContentText("Bluetooth HID controller is registered")
+            .setContentTitle(title)
+            .setContentText(text)
             .setOngoing(true)
             .setContentIntent(pendingIntent)
             .build()

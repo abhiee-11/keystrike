@@ -67,6 +67,22 @@ class RgbBacklightTest {
     }
 
     @Test
+    fun `comet mirrors its lit side in right to left flow`() {
+        val rtl = base.copy(effect = RgbEffect.COMET, flow = RgbFlow.RIGHT_TO_LEFT)
+        assertTrue("the right end must be dim, got ${light(0.1f, 0.5f, rtl).intensity}",
+            light(0.1f, 0.5f, rtl).intensity < 0.5f)
+        assertTrue("the left end must be lit, got ${light(0.9f, 0.5f, rtl).intensity}",
+            light(0.9f, 0.5f, rtl).intensity > 0.5f)
+    }
+
+    @Test
+    fun `snake has a visible head in right to left flow`() {
+        val rtl = base.copy(effect = RgbEffect.SNAKE, flow = RgbFlow.RIGHT_TO_LEFT)
+        assertTrue("the mirrored head must be bright, got ${light(0.52f, 0.5f, rtl).intensity}",
+            light(0.52f, 0.5f, rtl).intensity > 0.5f)
+    }
+
+    @Test
     fun `brightness scales the backlight colour`() {
         val dim = light(0.4f, 0.5f, base.copy(effect = RgbEffect.STATIC, brightness = 0.3f))
         val full = light(0.4f, 0.5f, base.copy(effect = RgbEffect.STATIC, brightness = 1f))

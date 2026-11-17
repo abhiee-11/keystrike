@@ -171,6 +171,11 @@ class TouchpadGestureRecognizer(
         }
         val cx = centroidX(points)
         val cy = centroidY(points)
+        // Android reuses pointer ids. Drop starts for fingers that lifted, or a new finger
+        // inheriting an old id would be measured from where that id last landed.
+        val liveIds = points.mapTo(HashSet(points.size)) { it.id }
+        startXById.keys.removeAll { it !in liveIds }
+        startYById.keys.removeAll { it !in liveIds }
         for (p in points) {
             if (!startXById.containsKey(p.id)) {
                 startXById[p.id] = p.x

@@ -31,13 +31,13 @@ class IslandPreviewTest {
         // scale = min(300/720, 700/1608) = 0.4166667; the phone is centred vertically.
         val scale = 300f / 720f
         assertEquals("phone keeps its aspect ratio", 1608f * scale, p.screen.height, 0.5f)
-        // Default placement on this screen: a 130x82 pill at (295, 0), centred on the lens.
+        // Default placement on this screen: a 130x67 pill at (295, 0), centred on the lens.
         // The canvas is 700 tall for a 670-tall phone, so everything is shifted down by 15.
         val offsetY = (700f - 1608f * scale) / 2f
         assertEquals(295f * scale, p.pill.left, 0.5f)
         assertEquals(offsetY, p.pill.top, 0.5f)
         assertEquals(130f * scale, p.pill.width, 0.5f)
-        assertEquals(82f * scale, p.pill.height, 0.5f)
+        assertEquals(67f * scale, p.pill.height, 0.5f)
         assertEquals("the lens is drawn", 52f * scale, p.hole!!.width, 0.5f)
     }
 

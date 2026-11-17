@@ -156,6 +156,11 @@ class ProblemReportTest {
     }
 
     @Test
+    fun `preflight refuses a description that cannot fit in one report`() {
+        assertTrue(reportPreflightFailure(topic = "abc", description = "x".repeat(2001)) != null)
+    }
+
+    @Test
     fun `preflight passes a valid report`() {
         assertNull(reportPreflightFailure(topic = "abc", description = "boom"))
     }
@@ -228,7 +233,7 @@ class ProblemReportTest {
             displayWidthPx = 720, displayHeightPx = 1608, densityDpi = 300, densityScale = "1.875",
             smallestWidthDp = 360, refreshRateHz = "60", cutoutInset = "67 px top inset",
             cornerRadiusPx = 47, theme = "dark", manufacturer = "vivo", model = "V2434",
-            androidRelease = "16", sdkInt = 36, appVersion = "1.1",
+            androidRelease = "16", sdkInt = 36, appVersion = "1.2",
         )
         val block = info.toDetailsBlock(
             screenLabel = "Gamepad",
@@ -247,7 +252,7 @@ class ProblemReportTest {
         assertTrue(block.contains("dark"))
         assertTrue(block.contains("vivo V2434"))
         assertTrue(block.contains("Android 16 (SDK 36)"))
-        assertTrue(block.contains("HID Controller 1.1"))
+        assertTrue(block.contains("NotchPad 1.2"))
         assertTrue(block.contains("Windows PC"))
         assertTrue(block.contains("Registered"))
         assertTrue(block.contains("Width class   expanded"))

@@ -1,7 +1,9 @@
 package com.hidgamepad
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -28,7 +30,13 @@ const val NTFY_BASE_URL = "https://ntfy.sh"
 const val REPORT_SEPARATOR = "---"
 
 /** The title shown on the push notification. */
-const val REPORT_TITLE = "HID Controller — problem report"
+const val REPORT_TITLE = "NotchPad — problem report"
+
+/** A report past this size is rejected before the network write starts. */
+const val MAX_REPORT_CHARS = 2_000
+
+/** Total budget for one publish attempt, including a socket write that never returns. */
+const val REPORT_SEND_TIMEOUT_MS = 15_000L
 
 /** The ntfy topic name format: letters, digits, hyphen and underscore. */
 private val TOPIC_PATTERN = Regex("^[A-Za-z0-9_-]{1,64}$")
@@ -110,6 +118,7 @@ fun reportFailureReason(code: Int): String? = when {
 fun reportPreflightFailure(topic: String, description: String): String? = when {
     ntfyTopicUrl(topic) == null -> "The topic name is not valid."
     description.isBlank() -> "Describe the problem first."
+    description.length > MAX_REPORT_CHARS -> "The report is too long. Shorten the description."
     else -> null
 }
 
@@ -151,23 +160,26 @@ object ProblemReporter {
 
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("Title", title)
-                setRequestProperty("Priority", "default")
-                setRequestProperty("Tags", "warning")
-                setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            // connectTimeout/readTimeout only bound individual socket phases. A stalled write
+            // needs a whole-attempt budget too, or the caller waits forever.
+            withTimeout(REPORT_SEND_TIMEOUT_MS) {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    setRequestProperty("Title", title)
+                    setRequestProperty("Priority", "default")
+                    setRequestProperty("Tags", "warning")
+                    setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+                }
+                connection = conn
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val reason = reportFailureReason(conn.responseCode)
+                if (reason == null) ReportOutcome.Sent else ReportOutcome.Failed(reason)
             }
-            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val reason = reportFailureReason(connection.responseCode)
-            if (reason == null) {
-                ReportOutcome.Sent
-            } else {
-                ReportOutcome.Failed(reason)
-            }
+        } catch (_: TimeoutCancellationException) {
+            ReportOutcome.Failed("Sending the report timed out. Check your connection and try again.")
         } catch (_: IOException) {
             // The request never reached the server: report the pinned offline message rather
             // than the generic status-code branch, which is unreachable for -1.

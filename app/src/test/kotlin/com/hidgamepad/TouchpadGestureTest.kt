@@ -56,6 +56,19 @@ class TouchpadGestureTest {
     }
 
     @Test
+    fun `a reused pointer id starts from its new landing point`() {
+        val r = recog()
+        r.frame(fr(0, pt(1, 100f, 100f)))
+        r.frame(fr(16, pt(1, 100f, 100f)))
+        r.frame(fr(32, pt(2, 500f, 500f)))
+        assertEquals(
+            "a finger reusing an old id must start where it landed, not where that id last landed",
+            emptyList<PadAction>(),
+            r.frame(fr(48, pt(1, 500f, 500f))),
+        )
+    }
+
+    @Test
     fun `second tap then hold arms a drag button`() {
         val r = recog()
         r.frame(fr(0, pt(1, 100f, 100f)))

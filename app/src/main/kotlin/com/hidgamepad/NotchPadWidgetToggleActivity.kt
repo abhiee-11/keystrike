@@ -21,7 +21,7 @@ class NotchPadWidgetToggleActivity : ComponentActivity() {
             // No overlay permission: nothing honest to switch on from a widget. The label keeps
             // reading OFF; the grant screen lives in the app.
         }
-        IslandWidgetProvider.updateAll(this)
+        // setNotchPad already refreshes the widget; a second update here would be redundant.
         finish()
     }
 }

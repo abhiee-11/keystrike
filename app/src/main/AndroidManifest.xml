@@ -82,7 +82,10 @@
           Step 2 of the NotchPad plan: the same toggle the Settings switch provides, one tap from
           the home screen. exported=false — only the system and this app deliver to it.
         -->
-        <receiver android:name=".IslandWidgetProvider" android:exported="false">
+        <receiver
+            android:name=".IslandWidgetProvider"
+            android:exported="false"
+            android:label="NotchPad">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

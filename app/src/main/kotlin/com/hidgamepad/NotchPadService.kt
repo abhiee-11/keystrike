@@ -88,9 +88,9 @@ class NotchPadService : Service() {
         pillCustom.value = if (prefs.getBoolean("pill_custom_on", false)) {
             pillCustomizationFromStorage(
                 anchor = prefs.getString("pill_anchor", null),
-                widthDp = prefs.getFloat("pill_width_dp", 72f),
-                heightDp = prefs.getFloat("pill_height_dp", 34f),
-                offsetYDp = prefs.getFloat("pill_offset_y_dp", 8f),
+                widthDp = readFloatPref(prefs, "pill_width_dp", 72f),
+                heightDp = readFloatPref(prefs, "pill_height_dp", 34f),
+                offsetYDp = readFloatPref(prefs, "pill_offset_y_dp", 8f),
             )
         } else {
             null
@@ -157,8 +157,26 @@ class NotchPadService : Service() {
         super.onDestroy()
     }
 
+    /** The system detaches our window when the overlay permission is revoked. Clear the stale
+     *  handles then; otherwise a later re-grant sees `view != null` and never draws the pill. */
+    private val detachListener = object : android.view.View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: android.view.View) = Unit
+        override fun onViewDetachedFromWindow(v: android.view.View) {
+            if (view !== v) return
+            view = null
+            owner?.dispose()
+            owner = null
+        }
+    }
+
     private fun showOverlay() {
-        if (view != null || activityVisible) return
+        if (view?.isAttachedToWindow == true || activityVisible) return
+        if (view != null) {
+            // A detached view from a revoked permission is not reusable; drop it before adding.
+            owner?.dispose()
+            owner = null
+            view = null
+        }
         if (!islandVisibleOn(screenWidth(), screenHeight())) return
         if (!Settings.canDrawOverlays(this)) {
             // Without the permission there is nothing honest to show, and a service that stays
@@ -182,6 +200,7 @@ class NotchPadService : Service() {
                 return super.dispatchTouchEvent(event)
             }
         }.apply {
+            addOnAttachStateChangeListener(detachListener)
             // The owners must be on the window root (this wrapper), not the inner ComposeView:
             // Compose resolves its window recomposer from the root of the attached view tree.
             installOverlayOwner(lifecycleOwner)
@@ -232,13 +251,15 @@ class NotchPadService : Service() {
     }
 
     private fun removeOverlay() {
-        view?.let { existing ->
-            runCatching { windowManager.removeView(existing) }
-                .onFailure { Log.w(TAG, "notchpad: view was already detached", it) }
-        }
+        val existing = view ?: return
+        val oldOwner = owner
+        // Clear the fields first so the detach listener sees a different view and does not
+        // dispose the owner twice while we remove it ourselves.
         view = null
-        owner?.dispose()
         owner = null
+        runCatching { windowManager.removeView(existing) }
+            .onFailure { Log.w(TAG, "notchpad: view was already detached", it) }
+        oldOwner?.dispose()
     }
 
     /** Tap on the pill: the same window grows into the panel — it is never re-added. */
@@ -317,7 +338,7 @@ class NotchPadService : Service() {
     }
 
     private fun applyPlacement() {
-        val existing = view ?: return
+        val existing = view?.takeIf { it.isAttachedToWindow } ?: return
         runCatching { windowManager.updateViewLayout(existing, windowParams()) }
             .onFailure { Log.w(TAG, "notchpad: could not reposition the window", it) }
     }
@@ -329,14 +350,15 @@ class NotchPadService : Service() {
      * so returning to portrait brings the pill back with no restart.
      */
     private fun syncOverlay() {
+        val attached = view?.isAttachedToWindow == true
         if (!islandVisibleOn(screenWidth(), screenHeight())) {
-            if (view != null) {
+            if (attached) {
                 collapse()
                 removeOverlay()
             }
             return
         }
-        if (view == null && !activityVisible) {
+        if (!attached && !activityVisible) {
             showOverlay()
         } else {
             applyPlacement()
@@ -359,19 +381,25 @@ class NotchPadService : Service() {
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         if (expanded.value) {
-            // 92 % × 38 % of the screen under the status bar. Touches outside the panel still
-            // pass through: FLAG_NOT_TOUCH_MODAL, not a full-screen interceptor, ever.
-            val width = (screenWidth() * 0.92f).toInt()
-            val height = (screenHeight() * 0.38f).toInt()
+            // The panel shares its geometry with the Settings preview and its unit tests: one
+            // authority for size and the status-bar gap. Touches outside still pass through —
+            // FLAG_NOT_TOUCH_MODAL, never a full-screen interceptor.
+            val panel = islandPanelPlacement(
+                screenWidth = screenWidth(),
+                screenHeight = screenHeight(),
+                statusBarInset = statusBarInset,
+                density = resources.displayMetrics.density,
+            )
             return WindowManager.LayoutParams(
-                width,
-                height,
+                panel.width,
+                panel.height,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 commonFlags,
                 PixelFormat.TRANSLUCENT,
             ).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = statusBarInset
+                gravity = Gravity.TOP or Gravity.START
+                x = panel.x
+                y = panel.y
                 layoutInDisplayCutoutMode = cutoutMode
             }
         }
@@ -482,6 +510,9 @@ class NotchPadService : Service() {
 
     private fun setOverlayPref(on: Boolean) {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply()
+        // The service can turn itself off (permission revoked, "Turn off" notification), so the
+        // widget must be refreshed here too, not only from the Settings switch.
+        IslandWidgetProvider.updateAll(this)
     }
 
     private fun createNotificationChannel() {

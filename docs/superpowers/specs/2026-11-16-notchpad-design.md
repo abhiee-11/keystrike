@@ -1,7 +1,7 @@
-# Island Mouse — design
+# NotchPad — design
 
 Date: 2026-11-16
-Status: awaiting approval
+Status: implemented (shipped as NotchPad; the `Island*` identifiers below are the original names)
 
 ## Intent
 

@@ -194,7 +194,7 @@ Mouse mode is now a buttonless pad with no on-screen mouse buttons. New files:
 
 ## Windows HID host (blocked, cause identified)
 
-- Windows cached SDP for the phone (`6c40e8eb8fe0`) holds 19 service records and **no HID
+- Windows cached SDP for the phone (`<host MAC>`) holds 19 service records and **no HID
   record (0x1124)**. No `BTHENUM` node for 0x1124 is ever created, so the descriptor is
   never read. ACL reached `Encryption success`, then `Role change
   PERIPHERAL status:ROLE_SWITCH_FAILED(0x35)` / `TRANSACTION_RESPONSE_TIMEOUT(0x22)` and
@@ -202,7 +202,7 @@ Mouse mode is now a buttonless pad with no on-screen mouse buttons. New files:
   as an A2DP sink (`A2DP Stream opened`).
 - User fix: remove the phone under Bluetooth & devices, make the phone discoverable while
   the app is registered, then pair again. Documented in the README.
-- Cache key inspected: `HKLM:\SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Devices\6c40e8eb8fe0\CachedServices`.
+- Cache key inspected: `HKLM:\SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Devices\<host MAC>\CachedServices`.
 
 ## Gamepad in games (2026-11-11)
 

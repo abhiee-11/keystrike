@@ -177,8 +177,9 @@ fun keyLight(
 
         RgbEffect.COMET -> {
             val direction = if (config.flow == RgbFlow.LEFT_TO_RIGHT) 1f else -1f
-            val head = (frac(t * speed * 0.55f) * 1.6f - 0.3f) * direction
-            val tail = if (direction > 0f) x - head else head - x
+            val head = frac(t * speed * 0.55f) * 1.6f - 0.3f
+            val local = if (direction > 0f) x else 1f - x
+            val tail = local - head
             val intensity = when {
                 tail <= 0f -> 0.95f * sb
                 tail <= 0.4f -> (1f - tail / 0.4f).pow(1.6f) * 0.95f * sb
@@ -210,8 +211,9 @@ fun keyLight(
 
         RgbEffect.SNAKE -> {
             val direction = if (config.flow == RgbFlow.LEFT_TO_RIGHT) 1f else -1f
-            val head = frac(t * speed * 0.16f) * direction
-            val dx = if (direction > 0f) head - x else x - head
+            val head = frac(t * speed * 0.16f)
+            val local = if (direction > 0f) x else 1f - x
+            val dx = head - local
             presetAt(max(0.1f, exp(-dx * 14f) * sb))
         }
 

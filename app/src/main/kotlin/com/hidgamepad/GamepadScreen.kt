@@ -214,6 +214,9 @@ fun GamepadScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val prefs = remember { context.getSharedPreferences("hid_gamepad", Context.MODE_PRIVATE) }
     var hostType by remember { mutableStateOf(hostTypeFromStorage(prefs.getString("host_type", null))) }
+    // A host type chosen in setup is the user's decision; Bluetooth-name guessing must never
+    // overwrite it on a later connection.
+    var hostTypeManual by remember { mutableStateOf(prefs.getBoolean("host_type_manual", false)) }
     var controllerMode by remember { mutableStateOf(controllerModeFromStorage(prefs.getString("controller_mode", null))) }
     var mouseSensitivity by remember { mutableStateOf(readFloatPref(prefs, "mouse_sensitivity", 1f)) }
     var touchGesturesEnabled by remember { mutableStateOf(prefs.getBoolean("touch_gestures_on", true)) }
@@ -231,7 +234,11 @@ fun GamepadScreen(
             mode = controllerMode,
             onHostType = { newType ->
                 hostType = newType
-                prefs.edit().putString("host_type", newType.name).apply()
+                hostTypeManual = true
+                prefs.edit()
+                    .putString("host_type", newType.name)
+                    .putBoolean("host_type_manual", true)
+                    .apply()
                 // The connection choice also picks the descriptor the host will pair with.
                 onProfileChanged(profileForHostType(newType))
             },
@@ -270,14 +277,17 @@ fun GamepadScreen(
     LaunchedEffect(tiltSensitivity, tiltDeadzone) {
         tilt.setTuning(TiltTuning(deadzone = tiltDeadzone, sensitivity = tiltSensitivity))
     }
-    LaunchedEffect(tiltOn, controllerMode) {
-        if (tiltOn && controllerMode == ControllerMode.GAMEPAD) tilt.start() else tilt.stop()
+    val tiltShouldRun by rememberUpdatedState(tiltOn && controllerMode == ControllerMode.GAMEPAD)
+    LaunchedEffect(tiltShouldRun) {
+        if (tiltShouldRun) tilt.start() else tilt.stop()
     }
-    DisposableEffect(lifecycleOwner, tiltOn) {
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> tilt.onActivityPause() // listener stops, emits center
-                Lifecycle.Event.ON_RESUME -> if (tiltOn && controllerMode == ControllerMode.GAMEPAD) tilt.start()
+                // The observer outlives a mode change, so read the current decision rather than
+                // the value captured when this effect was installed.
+                Lifecycle.Event.ON_RESUME -> if (tiltShouldRun) tilt.start()
                 else -> Unit
             }
         }
@@ -314,7 +324,7 @@ fun GamepadScreen(
                     flow = runCatching { RgbFlow.valueOf(prefs.getString("rgb_flow", "LEFT_TO_RIGHT") ?: "LEFT_TO_RIGHT") }
                         .getOrDefault(RgbFlow.LEFT_TO_RIGHT),
                     speed = runCatching { prefs.getFloat("rgb_speed", 1f) }.getOrDefault(1f),
-                    staticColor = prefs.getInt("rgb_color", 0),
+                    staticColor = runCatching { prefs.getInt("rgb_color", 0) }.getOrDefault(0),
                     brightness = readStoredBrightness(prefs, 1f),
                 )
             }.getOrDefault(RgbConfig()),
@@ -345,7 +355,7 @@ fun GamepadScreen(
                     effect = runCatching { PadGlowEffect.valueOf(prefs.getString("pad_glow_effect", "STATIC") ?: "STATIC") }
                         .getOrDefault(PadGlowEffect.STATIC),
                     speed = runCatching { prefs.getFloat("pad_glow_speed", 1f) }.getOrDefault(1f),
-                    color = prefs.getInt("pad_glow_color", 0),
+                    color = runCatching { prefs.getInt("pad_glow_color", 0) }.getOrDefault(0),
                     brightness = readStoredBrightness(prefs, 1f, "pad_glow_brightness"),
                 )
             }.getOrDefault(PadGlowConfig()),
@@ -503,7 +513,7 @@ fun GamepadScreen(
                                         .apply()
                                     // The gesture mapping follows the host you connect to:
                                     // a tablet must not receive Windows chords.
-                                    val detected = hostTypeForDeviceName(label, hostType)
+                                    val detected = hostTypeForDeviceName(label, hostType, hostTypeManual)
                                     if (detected != hostType) {
                                         hostType = detected
                                         prefs.edit().putString("host_type", detected.name).apply()
@@ -703,7 +713,11 @@ fun GamepadScreen(
                 onMode = { switchMode(it) },
                 onHostType = { newType ->
                     hostType = newType
-                    prefs.edit().putString("host_type", newType.name).apply()
+                    hostTypeManual = true
+                    prefs.edit()
+                        .putString("host_type", newType.name)
+                        .putBoolean("host_type_manual", true)
+                        .apply()
                     // A different host means a different descriptor, so the manager re-registers.
                     onProfileChanged(profileForHostType(newType))
                 },
@@ -1206,9 +1220,9 @@ private fun PillSpotSettings() {
         mutableStateOf(
             pillCustomizationFromStorage(
                 anchor = prefs.getString("pill_anchor", null),
-                widthDp = prefs.getFloat("pill_width_dp", 72f),
-                heightDp = prefs.getFloat("pill_height_dp", 34f),
-                offsetYDp = prefs.getFloat("pill_offset_y_dp", 8f),
+                widthDp = readFloatPref(prefs, "pill_width_dp", 72f),
+                heightDp = readFloatPref(prefs, "pill_height_dp", 34f),
+                offsetYDp = readFloatPref(prefs, "pill_offset_y_dp", 8f),
             ),
         )
     }

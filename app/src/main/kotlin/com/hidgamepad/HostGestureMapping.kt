@@ -15,8 +15,16 @@ private val WORD = Regex("[a-z0-9]+")
  * [current] when the name says nothing useful. Keywords have to stand alone as whole words:
  * Bluetooth names are frequently one packed token, and "pc" buried inside another word is not
  * a PC.
+ *
+ * A host type the user picked in setup is authoritative: a Bluetooth name that happens to
+ * contain "pixel" must not silently turn their manual Windows/OTHER choice back into Android.
  */
-fun hostTypeForDeviceName(name: String, current: HostType = HostType.OTHER): HostType {
+fun hostTypeForDeviceName(
+    name: String,
+    current: HostType = HostType.OTHER,
+    manual: Boolean = false,
+): HostType {
+    if (manual) return current
     val words = WORD.findAll(name.lowercase()).map { it.value }.toSet()
     val androidWords = setOf(
         "tab", "tablet", "pixel", "galaxy", "android", "phone",

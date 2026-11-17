@@ -98,7 +98,7 @@ selected at `registerApp` time, versus its "combo" modes.
    `COL02` (Mouse), `COL03` (Game controller) and `COL04` (Consumer control) — four
    top-level collections, which is the *composite* descriptor. The gamepad-only descriptor
    has exactly one collection, so a re-parsed node would have no COL01/COL02/COL04 siblings.
-   Meanwhile the PC's SDP cache (`BTHPORT\...\Devices\6C40E8EB8FE0\CachedServices\0001000F`)
+   Meanwhile the PC's SDP cache (`BTHPORT\...\Devices\<host MAC>\CachedServices\0001000F`)
    already contains the gamepad-only descriptor bytes, so the SDP record updated and the
    *parsed* device node did not.
 

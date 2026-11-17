@@ -134,7 +134,7 @@ fun DeviceScreenInfo.toDetailsBlock(
     appendLine("  Android $androidRelease (SDK $sdkInt)")
     appendLine()
     appendLine("App")
-    appendLine("  HID Controller $appVersion")
+    appendLine("  NotchPad $appVersion")
     appendLine("  Screen         $screenLabel")
     appendLine("  Mode           ${modeLabel(mode)}")
     appendLine("  Host type      ${hostTitle(hostType)}")

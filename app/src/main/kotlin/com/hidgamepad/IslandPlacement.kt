@@ -1,6 +1,7 @@
 package com.hidgamepad
 
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * The camera cutout, in screen pixels. Our own type rather than `android.graphics.Rect`, so
@@ -28,7 +29,9 @@ data class IslandPanelPlacement(val x: Int, val y: Int, val width: Int, val heig
 private const val DOT_DP = 7
 private const val MARGIN_DP = 6
 private const val GAP_DP = 8
-private const val PILL_HEIGHT_DP = 34
+private const val PILL_HEIGHT_DP = 24
+/** A camera bar can be hundreds of pixels tall; the island stays a pill, not a black banner. */
+private const val MAX_PILL_HEIGHT_DP = 48
 private const val MIN_PILL_WIDTH_DP = 48
 private const val FALLBACK_WIDTH_DP = 72
 private const val PANEL_WIDTH_FRACTION = 0.92f
@@ -80,8 +83,10 @@ fun islandPlacement(
     // capsule is centred on the camera instead of hanging off it.
     val pad = margin + gap + dot
     val islandWidth = max(dp(MIN_PILL_WIDTH_DP), hole.width + pad * 2)
-    val tall = max(height, hole.height + dp(STATUS_BAR_GAP_DP))
-    val onTopEdge = hole.top <= 0 && hole.height < screenHeight / 3
+    // Slim, the way a Dynamic Island wraps a lens: the pill covers the hole, and only the
+    // default height when the hole is smaller — no extra gap padding underneath.
+    val tall = min(max(height, hole.height), dp(MAX_PILL_HEIGHT_DP))
+    val onTopEdge = hole.top <= 0
     val onLeftEdge = hole.left <= 0
     val onRightEdge = hole.right >= screenWidth
 

@@ -1,24 +1,21 @@
-# Bluetooth Controller
+# NotchPad — Bluetooth Controller
 
 Turn an Android phone into a Bluetooth HID controller for another device (Windows PC,
 Android phone or tablet, or other HID host). The phone registers one combined HID
 device over Bluetooth Classic via the `BluetoothHidDevice` profile — no companion app
 needed on the receiving side. Mode switching happens in the app and does not re-pair.
 
-- Selected host type: Windows PC or Android phone/tablet. It also picks the HID profile (below)
+- Selected host type: Windows PC, Android phone/tablet, or generic (`OTHER`). It changes gesture
+  mapping only, never the HID descriptor.
 - Modes: Gamepad, Mouse, and Keyboard
-- The **host type** picks the HID profile, so there is no separate profile to choose:
-  - **Android phone/tablet** → **Keyboard + mouse + gamepad** — one composite device: report ID 1
-    keyboard (8 bytes), report ID 2 mouse (5 bytes, including pan), report ID 3 gamepad (9 bytes),
-    report ID 4 consumer control (2 bytes, reserved). Android's kernel maps gamepad buttons
-    positionally, which is the order this descriptor emits.
-  - **Windows PC** → **Gamepad only** — a dedicated gamepad: 16 buttons, X/Y/Rx/Ry as signed
-    16-bit axes, Z/Rz as the triggers, and a 4-bit hat (13-byte report). Windows/DirectInput
-    reads the buttons by declaration order, which is the order this descriptor emits. A Bluetooth
-    HID pad can never be XInput, so XInput-only games still need a remapper (e.g. Steam Input).
-  - Bytes are frozen per profile. The host caches the descriptor at pairing time, so **changing
-    the host type requires re-pairing the host**; the Settings sheet says so and offers
-    "I've re-paired the host".
+- **One composite HID profile for every host**: report ID 1 keyboard (8 bytes), report ID 2 mouse
+  (5 bytes, including pan), report ID 3 gamepad (9 bytes), report ID 4 consumer control (2 bytes).
+  The only host-dependent difference is gamepad button order: W3C order for Windows/`OTHER`,
+  positional order for Android. A Bluetooth HID pad can never be XInput, so XInput-only games still
+  need a remapper (e.g. Steam Input).
+  - Bytes are frozen. The host caches the descriptor at pairing time, so **upgrading from an older
+    gamepad-only build requires re-pairing**; the Settings sheet says so and offers
+    "I've re-paired the host". Changing host type on a current build does not re-pair.
 - Gamepad: 16 buttons, D-pad (hat switch), dual analog sticks, digital L2/R2 triggers, tilt
 - Mouse: buttonless trackpad — tap click, two-finger tap right-click, two-finger scroll
   (vertical and horizontal), pinch zoom, double-tap then hold to drag, three-finger tap
@@ -29,23 +26,25 @@ needed on the receiving side. Mode switching happens in the app and does not re-
 - On-screen status bar: mode selector, Devices, Settings, connection state
 - Master HID on/off switch in Settings (see below)
 - Optional phone-local haptic feedback (persisted); this is not host-controlled rumble
-- A first-run tutorial, and a "Report a problem" button (see below)
+- A two-step Home page on every cold launch, and a "Report a problem" button (see below)
 
-## First run
+## Home
 
-The first time the app is launched it walks through five short steps: welcome, which host you
-will control, which controller you want, how to pair, and a summary. You can go **Back**, you
-can **Skip** at any point, and the tutorial never comes back on its own once it is finished —
-but you can replay it any time from **Settings → Getting started**.
+Every cold launch opens on the two-step **Home** page: pick the host (Windows PC, Android, or
+generic), then the controller mode (Gamepad, Mouse, Keyboard). Backgrounding and resuming the
+app does not throw you back to Home. You can go **Back** between the two steps, and reopen Home
+at any time from **Settings → Getting started**.
 
 Picking the host type decides the gamepad button ordering and what three-finger swipes send
-(Windows chords versus Android Home/Back/Forward). Both use the same composite HID descriptor.
+(Windows chords, Android Home/Back/Forward, or nothing on `OTHER`). Every host uses the same
+composite HID descriptor. A host type chosen here is authoritative: a Bluetooth name that
+happens to contain a known keyword will not overwrite it.
 
 ## Requirements
 
 - A controller phone running Android 9+ (API 28) with Bluetooth Classic **HID Device** support
 - A tablet or PC that accepts Bluetooth HID input on the host side
-- Build machine: JDK 17+ (tested with 25), Android SDK with platform 37
+- Build machine: JDK 21 (the project compiles with Java 21), Android SDK with platform 37
 
 ## Build
 
@@ -95,8 +94,9 @@ phone advertises itself as a Bluetooth HID device at all.
   service and removes its persistent notification. The phone stops looking like a
   gamepad/keyboard/mouse to every host until you turn it back on. Use it to save battery or
   when you do not want the phone to appear as a controller.
-- **On** starts the service and registers the HID device again; the notification appears
-  only after registration succeeds.
+- **On** starts the service and registers the HID device again. A "starting" notification
+  appears immediately (Android requires one); its copy changes to "active" once registration
+  is confirmed.
 
 The choice is remembered: a phone left off stays off after the app is restarted, so it will
 not silently start advertising again. Turning HID off does not touch normal phone Bluetooth
@@ -145,7 +145,7 @@ Device
   Android 16 (SDK 36)
 
 App
-  HID Controller 1.1
+  NotchPad 1.2
   Screen         Settings
   Mode           Gamepad
   Host type      Windows PC
@@ -209,7 +209,7 @@ app/src/main/res/
 - **Battery managers on some brands kill background services.** The app cannot stop that; its
   Settings screen has a short note and a button that opens this app's battery setting.
 - **The floating pill is portrait only.** It is never drawn when the screen is wider than it is
-  tall, so it does not appear on tablets or unfolded foldables.
+  tall, on any device. It returns when the screen is portrait again, without a service restart.
 - **The host type is guessed from the paired device's Bluetooth name.** If the guess is wrong, pick
   the host type by hand in Settings; a manual choice is never overwritten.
 - **English only.** All text is English; there is no translation layer.

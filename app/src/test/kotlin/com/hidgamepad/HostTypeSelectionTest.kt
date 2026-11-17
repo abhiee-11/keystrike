@@ -40,6 +40,13 @@ class HostTypeSelectionTest {
     }
 
     @Test
+    fun `a manual host choice survives a keyword in the bluetooth name`() {
+        assertEquals(HostType.OTHER, hostTypeForDeviceName("Pixel 8", HostType.OTHER, manual = true))
+        assertEquals(HostType.OTHER, hostTypeForDeviceName("DESKTOP-ABC", HostType.OTHER, manual = true))
+        assertEquals(HostType.WINDOWS, hostTypeForDeviceName("Pixel 8", HostType.WINDOWS, manual = true))
+    }
+
+    @Test
     fun `every host type has a label`() {
         assertEquals("Windows PC", hostTitle(HostType.WINDOWS))
         assertEquals("Android phone or tablet", hostTitle(HostType.ANDROID))

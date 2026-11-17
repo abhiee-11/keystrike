@@ -26,4 +26,6 @@ fun setNotchPad(context: Context, on: Boolean) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .edit().putBoolean(NotchPadService.KEY_ON, on).apply()
     if (on) NotchPadService.start(context) else NotchPadService.stop(context)
+    // Every state change flows through here, so the home-screen label can never be left behind.
+    IslandWidgetProvider.updateAll(context)
 }
