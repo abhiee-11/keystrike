@@ -63,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -1330,13 +1331,13 @@ private fun SettingsPanel(
             .fillMaxSize()
             .background(PadColors.background)
             .safeDrawingPadding()
-            // Modal: swallow anything that gets past the column, so a drag on the margin beside
-            // the sheet does not reach the touchpad underneath and turn into cursor movement.
-            // Same rule as the report panel; every full-screen sheet has to hold it.
+            // Modal: this box is the hit target for the whole screen, so a drag on the margin
+            // beside the sheet never reaches the touchpad underneath. It consumes only in the
+            // final pass — consuming earlier also swallowed the sheet's own scrolling.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
-                        awaitPointerEvent().changes.forEach { it.consume() }
+                        awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
                     }
                 }
             },
