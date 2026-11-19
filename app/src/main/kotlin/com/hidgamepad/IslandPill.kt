@@ -43,21 +43,24 @@ fun islandDotColor(phase: IslandPhase): Color = when (phase) {
 fun IslandPill(phase: IslandPhase, dotStart: Int, pillHeight: Int = 0, onClick: () -> Unit) {
     val density = LocalDensity.current
     val dotStartDp = with(density) { dotStart.toDp() }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .then(if (pillHeight > 0) Modifier.height(with(density) { pillHeight.toDp() }) else Modifier.fillMaxSize())
-            .clip(RoundedCornerShape(percent = 50))
-            .background(PillBlack)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.CenterStart,
-    ) {
+    // The whole overlay window is the tap target — including the invisible band under the pill —
+    // so a touch anywhere in and around the island expands it, not only the thin drawn capsule.
+    Box(Modifier.fillMaxSize().clickable(onClick = onClick)) {
         Box(
             Modifier
-                .offset(x = dotStartDp)
-                .size(7.dp)
-                .clip(CircleShape)
-                .background(islandDotColor(phase)),
-        )
+                .fillMaxWidth()
+                .then(if (pillHeight > 0) Modifier.height(with(density) { pillHeight.toDp() }) else Modifier.fillMaxSize())
+                .clip(RoundedCornerShape(percent = 50))
+                .background(PillBlack),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                Modifier
+                    .offset(x = dotStartDp)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(islandDotColor(phase)),
+            )
+        }
     }
 }

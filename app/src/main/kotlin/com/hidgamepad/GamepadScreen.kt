@@ -1222,7 +1222,7 @@ private fun PillSpotSettings() {
                 anchor = prefs.getString("pill_anchor", null),
                 widthDp = readFloatPref(prefs, "pill_width_dp", 72f),
                 heightDp = readFloatPref(prefs, "pill_height_dp", 26f),
-                offsetYDp = readFloatPref(prefs, "pill_offset_y_dp", 8f),
+                offsetYDp = readFloatPref(prefs, "pill_offset_y_dp", 0f),
             ),
         )
     }
