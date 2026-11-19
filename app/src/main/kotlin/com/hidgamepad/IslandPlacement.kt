@@ -27,6 +27,8 @@ data class IslandPlacement(
 data class IslandPanelPlacement(val x: Int, val y: Int, val width: Int, val height: Int)
 
 private const val DOT_DP = 7
+/** The status dot is pinned near the pill's right tip, clear of the camera lens under the cutout. */
+private const val DOT_END_INSET_DP = 10
 private const val MARGIN_DP = 6
 private const val GAP_DP = 8
 private const val PILL_HEIGHT_DP = 24
@@ -62,6 +64,7 @@ fun islandPlacement(
     fun dp(value: Int): Int = (value * density).toInt()
 
     val dot = dp(DOT_DP)
+    val endInset = dp(DOT_END_INSET_DP)
     val margin = dp(MARGIN_DP)
     val gap = dp(GAP_DP)
     val height = dp(PILL_HEIGHT_DP)
@@ -74,7 +77,7 @@ fun islandPlacement(
             y = statusBarInset + dp(STATUS_BAR_GAP_DP),
             width = width,
             height = height,
-            dotStart = (width - dot) / 2,
+            dotStart = width - dot - endInset,
         )
     }
 
@@ -96,28 +99,28 @@ fun islandPlacement(
             y = 0,
             width = islandWidth,
             height = tall,
-            dotStart = pad + hole.width + gap,
+            dotStart = islandWidth - dot - endInset,
         )
         onLeftEdge -> IslandPlacement(
             x = 0,
             y = (hole.centerY - tall / 2).coerceAtLeast(0),
             width = width,
             height = tall,
-            dotStart = margin + hole.width + gap,
+            dotStart = width - dot - endInset,
         )
         onRightEdge -> IslandPlacement(
             x = (screenWidth - width).coerceAtLeast(0),
             y = (hole.centerY - tall / 2).coerceAtLeast(0),
             width = width,
             height = tall,
-            dotStart = margin + hole.width + gap,
+            dotStart = width - dot - endInset,
         )
         else -> IslandPlacement(
             x = ((screenWidth - width) / 2).coerceAtLeast(0),
             y = statusBarInset + dp(STATUS_BAR_GAP_DP),
             width = width,
             height = tall,
-            dotStart = (width - dot) / 2,
+            dotStart = width - dot - endInset,
         )
     }
 }
@@ -340,5 +343,11 @@ fun islandCustomPlacement(
     }.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
     val lowestAllowed = (screenHeight - navBarInset - height).coerceAtLeast(0)
     val y = dp(custom.offsetYDp).coerceIn(0, lowestAllowed)
-    return IslandPlacement(x = x, y = y, width = width, height = height, dotStart = (width - dot) / 2)
+    return IslandPlacement(
+        x = x,
+        y = y,
+        width = width,
+        height = height,
+        dotStart = width - dot - dp(DOT_END_INSET_DP),
+    )
 }
