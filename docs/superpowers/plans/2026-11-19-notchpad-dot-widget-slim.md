@@ -1,5 +1,9 @@
 # NotchPad Dot, Widget and Slimness Implementation Plan
 
+> Update after implementation: the user later chose the dot on the pill's **left** tip. Task 1's
+> right-tip values were superseded by a follow-up change using `DOT_START_INSET_DP = 10`; the spec
+> reflects the final left-tip decision.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Move the island's status dot off the camera to the pill's right tip, keep the widget toggle invisible, and let the pill be thinner.

@@ -46,10 +46,10 @@ class CornerCutoutTest {
             statusBarInset = statusBar,
             density = density,
         )
-        // Exactly the no-cutout fallback: centred below the status bar, dot off the camera centre.
+        // Exactly the no-cutout fallback: centred below the status bar, dot at the left tip.
         assertEquals(432, place.x)
         assertEquals(statusBar + 24, place.y)
         assertEquals(216, place.width)
-        assertEquals(165, place.dotStart)
+        assertEquals(30, place.dotStart)
     }
 }

@@ -12,7 +12,7 @@ Three small fixes to the collapsed island and its home-screen toggle.
   as slim as an iPhone Dynamic Island.
 
 ## Goals
-- Dot pinned toward the pill's right tip, with fixed clearance from the camera, never under the lens.
+- Dot pinned toward the pill's left tip, with fixed clearance from the camera, never under the lens.
 - Widget tap toggles state with no visible app activity.
 - Pill can be thinner, default thinner, while still covering the camera.
 
@@ -22,7 +22,7 @@ Three small fixes to the collapsed island and its home-screen toggle.
 - Do not change dot colour semantics, HID logic, or the toggle's pref/service flow.
 
 ## Approaches
-1. **Pin dot by right inset (chosen).** Compute `dotStart` as `pill width - dot - right inset`
+1. **Pin dot by left inset (chosen).** Compute `dotStart` as the fixed left inset
    instead of `pad + hole.width + gap`. One rule for every cutout branch, independent of the hole
    rectangle. Simple, testable, works when no cutout is reported.
 2. Push dot further past the hole — rejected: still tied to a rectangle that can be wrong, and

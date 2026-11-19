@@ -26,7 +26,7 @@ class IslandPlacementTest {
             density = density,
         )
         assertEquals("the pill sits on the top edge", 0, place.y)
-        assertEquals("dot pinned near the right tip", 135, place.dotStart)
+        assertEquals("dot pinned near the left tip", 30, place.dotStart)
         assertEquals(186, place.width)
         assertEquals("slim like a Dynamic Island: the hole, not hole plus a gap", 66, place.height)
         // The lens must be dead centre of the pill, the way a Dynamic Island wraps a camera:
@@ -50,7 +50,7 @@ class IslandPlacementTest {
         assertEquals("below the status bar, not on it", 114, place.y)
         assertEquals(216, place.width)
         assertEquals("the default height is slim", 66, place.height)
-        assertEquals("dot off camera centre", 165, place.dotStart)
+        assertEquals("dot pinned near the left tip", 30, place.dotStart)
     }
 
     @Test
@@ -149,7 +149,7 @@ class IslandPlacementTest {
             assertEquals("the drop is measured from the top of the screen", 24, place.y)
             assertEquals(144, place.width)
             assertEquals(72, place.height)
-            assertEquals("dot near right tip on a narrow custom pill", 93, place.dotStart)
+            assertEquals("dot near left tip on a narrow custom pill", 30, place.dotStart)
         }
     }
 
