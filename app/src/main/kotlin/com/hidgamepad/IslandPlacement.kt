@@ -31,7 +31,7 @@ private const val DOT_DP = 7
 private const val DOT_END_INSET_DP = 10
 private const val MARGIN_DP = 6
 private const val GAP_DP = 8
-private const val PILL_HEIGHT_DP = 24
+private const val PILL_HEIGHT_DP = 22
 /** A camera bar can be hundreds of pixels tall; the island stays a pill, not a black banner. */
 private const val MAX_PILL_HEIGHT_DP = 48
 private const val MIN_PILL_WIDTH_DP = 48
@@ -303,7 +303,7 @@ data class PillCustomization(
 
 /** The ranges a custom pill is clamped into: big enough to tap, small enough to be polite. */
 val PILL_WIDTH_DP_RANGE = 48..160
-val PILL_HEIGHT_DP_RANGE = 24..64
+val PILL_HEIGHT_DP_RANGE = 16..64
 val PILL_OFFSET_DP_RANGE = 0..200
 
 fun pillCustomizationFromStorage(
