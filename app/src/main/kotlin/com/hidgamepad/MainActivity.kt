@@ -344,6 +344,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The notification's Turn off action can change HID while the activity is in the
+        // background; refresh the cached switch state so onResume cannot restart it.
+        hidEnabled = readHidEnabled()
         reconcileNotchPad()
         val granted = hasRequiredPermissions()
         if (granted != permissionsGranted) permissionsGranted = granted

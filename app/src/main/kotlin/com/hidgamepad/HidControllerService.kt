@@ -26,6 +26,12 @@ fun foregroundCopy(registered: Boolean): Pair<String, String> = if (registered) 
     "HID Controller starting" to "Waiting for the Bluetooth controller"
 }
 
+/** The action carried by the notification's Turn off button. */
+const val ACTION_TURN_OFF = "com.hidgamepad.action.HID_TURN_OFF"
+
+/** Only the exact Turn off action may stop HID from the notification. */
+fun isHidTurnOffAction(action: String?): Boolean = action == ACTION_TURN_OFF
+
 /**
  * Keeps the HID registration alive across activity backgrounding.
  *
@@ -114,6 +120,14 @@ class HidControllerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.i(TAG, "service: onStartCommand")
+        if (isHidTurnOffAction(intent?.action)) {
+            Log.i(TAG, "service: notification Turn off — stopping HID")
+            getSharedPreferences("hid_gamepad", MODE_PRIVATE)
+                .edit().putBoolean("hid_enabled", false).apply()
+            HidRuntime.get(this).stop()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         HidRuntime.get(this).start()
         return START_STICKY
     }
@@ -163,6 +177,12 @@ class HidControllerService : Service() {
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
             )
         }
+        val turnOff = android.app.PendingIntent.getService(
+            this,
+            2,
+            Intent(this, HidControllerService::class.java).setAction(ACTION_TURN_OFF),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
         val (title, text) = foregroundCopy(registered)
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
@@ -170,6 +190,7 @@ class HidControllerService : Service() {
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(pendingIntent)
+            .addAction(Notification.Action.Builder(null, "Turn off", turnOff).build())
             .build()
     }
 }
