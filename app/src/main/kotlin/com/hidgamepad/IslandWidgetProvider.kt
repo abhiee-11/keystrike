@@ -6,7 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
+
+/** The two-state label rendered under the notch in the widget preview. */
+fun widgetStateLabel(on: Boolean): String = if (on) "On" else "Off"
 
 /**
  * The home-screen NotchPad toggle. The tap opens [NotchPadWidgetToggleActivity], which flips the
@@ -34,11 +38,16 @@ class IslandWidgetProvider : AppWidgetProvider() {
         }
 
         private fun updateOne(context: Context, manager: AppWidgetManager, id: Int) {
+            val on = notchPadOn(context)
             val views = RemoteViews(context.packageName, R.layout.island_widget).apply {
-                setTextViewText(
-                    R.id.widget_label,
-                    if (notchPadOn(context)) "NotchPad: ON" else "NotchPad: OFF",
+                setInt(
+                    R.id.widget_root,
+                    "setBackgroundResource",
+                    if (on) R.drawable.widget_card_on else R.drawable.widget_card_off,
                 )
+                setViewVisibility(R.id.widget_pill_off, if (on) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.widget_pill_on, if (on) View.VISIBLE else View.GONE)
+                setTextViewText(R.id.widget_state, widgetStateLabel(on))
                 setOnClickPendingIntent(R.id.widget_root, togglePendingIntent(context))
             }
             manager.updateAppWidget(id, views)
