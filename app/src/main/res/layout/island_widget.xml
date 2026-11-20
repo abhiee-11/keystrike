@@ -28,6 +28,7 @@
             android:visibility="gone">
 
             <ImageView
+                android:id="@+id/widget_led"
                 android:layout_width="8dp"
                 android:layout_height="8dp"
                 android:contentDescription="@null"

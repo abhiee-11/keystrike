@@ -15,6 +15,13 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * Notification copy follows the real registration state. The fallback notification shown
@@ -57,6 +64,7 @@ class HidControllerService : Service() {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var foregroundShown = false
 
     private val foregroundFallback = Runnable {
@@ -90,6 +98,18 @@ class HidControllerService : Service() {
         runtime.onHidDeviceUnsupported = {
             Log.w(TAG, "service: Bluetooth HID Device is unsupported; stopping service")
             stopSelf()
+        }
+        // The widget's LED must follow the real host connection even when the app UI is closed.
+        // The service already owns the registration, so it is the right place to publish changes.
+        widgetScope.launch {
+            runtime.status
+                .map { it is HidGamepadManager.Status.Connected }
+                .distinctUntilChanged()
+                .collect { connected ->
+                    getSharedPreferences("hid_gamepad", MODE_PRIVATE).edit()
+                        .putBoolean(IslandWidgetProvider.KEY_HID_CONNECTED, connected).apply()
+                    IslandWidgetProvider.updateAll(this@HidControllerService)
+                }
         }
         runtime.start()
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
@@ -137,6 +157,10 @@ class HidControllerService : Service() {
     override fun onDestroy() {
         Log.i(TAG, "service: onDestroy — unregistering HID runtime")
         mainHandler.removeCallbacks(foregroundFallback)
+        widgetScope.cancel()
+        getSharedPreferences("hid_gamepad", MODE_PRIVATE).edit()
+            .putBoolean(IslandWidgetProvider.KEY_HID_CONNECTED, false).apply()
+        IslandWidgetProvider.updateAll(this)
         HidRuntime.get(this).onRegistrationChanged = null
         HidRuntime.get(this).onHidDeviceUnsupported = null
         try {

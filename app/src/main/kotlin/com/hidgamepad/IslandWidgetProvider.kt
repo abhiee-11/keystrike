@@ -12,6 +12,11 @@ import android.widget.RemoteViews
 /** The two-state label rendered under the notch in the widget preview. */
 fun widgetStateLabel(on: Boolean): String = if (on) "On" else "Off"
 
+/** The LED colour follows the real host connection, not the on/off toggle. */
+enum class WidgetLed { GREEN, RED }
+
+fun widgetLed(connected: Boolean): WidgetLed = if (connected) WidgetLed.GREEN else WidgetLed.RED
+
 /**
  * The home-screen NotchPad toggle. The tap opens [NotchPadWidgetToggleActivity], which flips the
  * same [setNotchPad] the Settings switch uses — so the pref, the service and the widget can never
@@ -21,6 +26,9 @@ fun widgetStateLabel(on: Boolean): String = if (on) "On" else "Off"
 class IslandWidgetProvider : AppWidgetProvider() {
 
     companion object {
+        /** Published by HidControllerService whenever the real connection state changes. */
+        const val KEY_HID_CONNECTED = "hid_connected"
+
         private fun togglePendingIntent(context: Context): PendingIntent =
             PendingIntent.getActivity(
                 context,
@@ -47,6 +55,15 @@ class IslandWidgetProvider : AppWidgetProvider() {
                 )
                 setViewVisibility(R.id.widget_pill_off, if (on) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.widget_pill_on, if (on) View.VISIBLE else View.GONE)
+                val connected = context.getSharedPreferences("hid_gamepad", Context.MODE_PRIVATE)
+                    .getBoolean(KEY_HID_CONNECTED, false)
+                setImageViewResource(
+                    R.id.widget_led,
+                    when (widgetLed(connected)) {
+                        WidgetLed.GREEN -> R.drawable.widget_led
+                        WidgetLed.RED -> R.drawable.widget_led_red
+                    },
+                )
                 setTextViewText(R.id.widget_state, widgetStateLabel(on))
                 setOnClickPendingIntent(R.id.widget_root, togglePendingIntent(context))
             }
