@@ -100,6 +100,9 @@ class MainActivity : ComponentActivity() {
     private var receiverRegistered = false
 
     private fun ensureHidService() {
+        // Every start path — including a Bluetooth-on event while the activity is backgrounded —
+        // must honour a turn-off that happened elsewhere. The persisted pref is authoritative.
+        hidEnabled = resolveHidEnabled(hidEnabled, readHidEnabled())
         if (!shouldRunHidService(hidEnabled, permissionsGranted)) {
             Log.i("HidGamepad", "activity: HID is off — not starting the service")
             return

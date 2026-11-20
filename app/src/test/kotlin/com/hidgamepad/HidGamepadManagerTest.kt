@@ -104,6 +104,16 @@ class HidGamepadManagerTest {
     }
 
     @Test
+    fun `a background Bluetooth event cannot restart HID from a stale cached switch`() {
+        // After the notification turns HID off, the persisted pref is false even if a
+        // backgrounded activity still holds a cached true. Storage must win.
+        assertFalse(resolveHidEnabled(cached = true, stored = false))
+        assertTrue(resolveHidEnabled(cached = false, stored = true))
+        assertFalse(resolveHidEnabled(cached = false, stored = false))
+        assertTrue(resolveHidEnabled(cached = true, stored = true))
+    }
+
+    @Test
     fun `the fallback notification does not claim the controller is registered`() {
         val (title, text) = foregroundCopy(registered = false)
         assertFalse("title '$title' claims active", title.contains("active", ignoreCase = true))

@@ -50,6 +50,13 @@ fun shouldAdoptPluggedDevice(registered: Boolean, connectionState: Int): Boolean
  */
 fun hidEnabledFromStorage(value: Boolean?): Boolean = value ?: true
 
+/**
+ * Reconciles a cached UI switch with the persisted pref. Storage always wins: a background
+ * turn-off (notification, settings) leaves a cached `true` in a still-lived activity, and a
+ * later Bluetooth-on event must not restart HID from that stale value.
+ */
+fun resolveHidEnabled(cached: Boolean, stored: Boolean): Boolean = stored
+
 /** The single gate every HID start path consults: the switch must be on and permissions granted. */
 fun shouldRunHidService(enabled: Boolean, permissionsGranted: Boolean): Boolean =
     enabled && permissionsGranted
