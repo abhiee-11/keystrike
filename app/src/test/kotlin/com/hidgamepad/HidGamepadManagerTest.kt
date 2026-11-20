@@ -1,6 +1,7 @@
 package com.hidgamepad
 
 import android.bluetooth.BluetoothProfile
+import android.os.Build
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -101,6 +102,14 @@ class HidGamepadManagerTest {
         assertFalse(shouldRunHidService(enabled = false, permissionsGranted = true))
         assertFalse(shouldRunHidService(enabled = true, permissionsGranted = false))
         assertFalse(shouldRunHidService(enabled = false, permissionsGranted = false))
+    }
+
+    @Test
+    fun `Bluetooth can only be enabled directly before Android 12`() {
+        assertTrue(canEnableBluetoothDirectly(Build.VERSION_CODES.P))
+        assertTrue(canEnableBluetoothDirectly(Build.VERSION_CODES.R))
+        assertFalse(canEnableBluetoothDirectly(Build.VERSION_CODES.S))
+        assertFalse(canEnableBluetoothDirectly(Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
     }
 
     @Test

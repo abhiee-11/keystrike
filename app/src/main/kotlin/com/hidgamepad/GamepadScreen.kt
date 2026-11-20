@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1138,7 +1140,11 @@ private fun PillSpotPreview(custom: PillCustomization, customOn: Boolean) {
     // so the real display is the short side across and the long side down.
     val screenW = minOf(metrics.widthPixels, metrics.heightPixels)
     val screenH = maxOf(metrics.widthPixels, metrics.heightPixels)
-    val statusBar = if (known) NotchPadGeometry.statusBarInset else (24 * metrics.density).toInt()
+    val statusBar = previewStatusBarInset(
+        known = known,
+        recorded = NotchPadGeometry.statusBarInset,
+        measured = WindowInsets.statusBars.getTop(LocalDensity.current),
+    )
     val density = if (NotchPadGeometry.density > 0f) NotchPadGeometry.density else metrics.density
     val hole = if (known) NotchPadGeometry.hole else null
 

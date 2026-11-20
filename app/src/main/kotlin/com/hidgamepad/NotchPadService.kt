@@ -289,23 +289,36 @@ class NotchPadService : Service() {
     }
 
     /**
-     * The wizard never fakes enabling: with BLUETOOTH_CONNECT the adapter is asked directly
-     * (the runtime picks STATE_ON up on its own receiver); without it, the app has the
-     * permission flow, so that is where this ends.
+     * The wizard never fakes enabling. Up to Android 11 the adapter can be asked directly; from
+     * Android 12 BLUETOOTH_ADMIN is no longer granted and `enable()` is a no-op, so the user is
+     * sent to system Bluetooth settings instead — never left on a step that cannot work.
      */
     private fun turnBluetoothOn() {
-        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
+        if (!canEnableBluetoothDirectly(Build.VERSION.SDK_INT)) {
+            openBluetoothSettings()
+            return
         }
-        val adapter = if (granted) BluetoothAdapter.getDefaultAdapter() else null
+        if (checkSelfPermission(Manifest.permission.BLUETOOTH_ADMIN) != PackageManager.PERMISSION_GRANTED) {
+            openBluetoothSettings()
+            return
+        }
+        val adapter = BluetoothAdapter.getDefaultAdapter()
         if (adapter == null) {
             openApp()
         } else {
             @Suppress("DEPRECATION")
-            runCatching { adapter.enable() }.onFailure { openApp() }
+            runCatching { adapter.enable() }.onFailure { openBluetoothSettings() }
         }
+    }
+
+    private fun openBluetoothSettings() {
+        val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (intent.resolveActivity(packageManager) == null) {
+            openApp()
+            return
+        }
+        runCatching { startActivity(intent) }.onFailure { openApp() }
     }
 
     /**

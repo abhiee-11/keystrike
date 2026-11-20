@@ -26,6 +26,10 @@ data class IslandPlacement(
 
 data class IslandPanelPlacement(val x: Int, val y: Int, val width: Int, val height: Int)
 
+/** The Settings preview uses real measured geometry when it exists, otherwise the live insets. */
+fun previewStatusBarInset(known: Boolean, recorded: Int, measured: Int): Int =
+    if (known) recorded else measured
+
 private const val DOT_DP = 7
 /** The status dot is pinned near the pill's left tip, clear of the camera lens under the cutout. */
 private const val DOT_START_INSET_DP = 10

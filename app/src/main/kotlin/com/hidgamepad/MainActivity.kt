@@ -151,9 +151,15 @@ class MainActivity : ComponentActivity() {
         overlayGranted = Settings.canDrawOverlays(this)
         if (on && !overlayGranted) {
             Log.i("HidGamepad", "activity: island needs the overlay permission")
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
-            )
+            val grant = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            // Some vendor ROMs do not handle this intent with a package URI. Stay off rather than
+            // crashing Settings; the user can still grant the permission from system settings.
+            if (grant.resolveActivity(packageManager) == null) {
+                Log.w("HidGamepad", "activity: this ROM has no overlay grant screen")
+            } else {
+                runCatching { startActivity(grant) }
+                    .onFailure { Log.w("HidGamepad", "activity: could not open overlay grant screen", it) }
+            }
             return
         }
         setNotchPad(this, on)

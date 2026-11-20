@@ -51,6 +51,12 @@ fun shouldAdoptPluggedDevice(registered: Boolean, connectionState: Int): Boolean
 fun hidEnabledFromStorage(value: Boolean?): Boolean = value ?: true
 
 /**
+ * `BluetoothAdapter.enable()` needs BLUETOOTH_ADMIN, which is only granted up to API 30, and is
+ * deprecated/no-op on newer versions. From Android 12 the user must be sent to system settings.
+ */
+fun canEnableBluetoothDirectly(sdk: Int): Boolean = sdk < Build.VERSION_CODES.S
+
+/**
  * Reconciles a cached UI switch with the persisted pref. Storage always wins: a background
  * turn-off (notification, settings) leaves a cached `true` in a still-lived activity, and a
  * later Bluetooth-on event must not restart HID from that stale value.

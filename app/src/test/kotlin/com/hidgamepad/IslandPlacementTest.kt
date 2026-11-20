@@ -184,4 +184,10 @@ class IslandPlacementTest {
         assertEquals(IslandAnchor.CENTER, pillCustomizationFromStorage("diagonal", 72f, 34f, 8f).anchor)
         assertEquals(IslandAnchor.LEFT, pillCustomizationFromStorage("LEFT", 72f, 34f, 8f).anchor)
     }
+
+    @Test
+    fun `the preview uses the measured status bar when geometry is unknown`() {
+        assertEquals(84, previewStatusBarInset(known = true, recorded = 84, measured = 120))
+        assertEquals(120, previewStatusBarInset(known = false, recorded = 84, measured = 120))
+    }
 }
