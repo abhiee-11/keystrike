@@ -3,8 +3,9 @@ package com.hidgamepad
 import com.hidgamepad.HidGamepadManager.Status
 
 /**
- * What the pill is allowed to claim. Amber always means "you can still fix this"; a phone
- * that cannot do HID at all gets its own terminal phase rather than an amber that never ends.
+ * What the pill is allowed to claim. Red means "you can still fix this" (setup or Bluetooth off);
+ * a phone that cannot do HID at all gets its own terminal grey phase rather than a red that never
+ * ends.
  */
 enum class IslandPhase { CONNECTED, SETUP_NEEDED, BLUETOOTH_OFF, UNSUPPORTED }
 

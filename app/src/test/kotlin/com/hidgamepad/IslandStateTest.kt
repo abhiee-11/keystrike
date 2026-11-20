@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * The pill is only allowed to claim what is true: green means a host is actually connected,
- * amber means the user can still fix something, and grey means this phone cannot do it at all.
+ * red means the user can still fix something, and grey means this phone cannot do it at all.
  */
 class IslandStateTest {
 
@@ -41,9 +41,9 @@ class IslandStateTest {
     }
 
     @Test
-    fun `the pill dot is green only for a connection and red only for bluetooth off`() {
+    fun `the pill dot is green only for a connection and red when action is needed`() {
         assertEquals(Color(0xFF34C759), islandDotColor(IslandPhase.CONNECTED))
-        assertEquals(Color(0xFFFF9F0A), islandDotColor(IslandPhase.SETUP_NEEDED))
+        assertEquals(Color(0xFFFF3B30), islandDotColor(IslandPhase.SETUP_NEEDED))
         assertEquals(Color(0xFFFF3B30), islandDotColor(IslandPhase.BLUETOOTH_OFF))
         assertEquals(Color(0xFF8E8E93), islandDotColor(IslandPhase.UNSUPPORTED))
     }

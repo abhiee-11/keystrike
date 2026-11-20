@@ -1455,8 +1455,8 @@ private fun SettingsPanel(
                     Text(
                         if (notchPadPermission) {
                             "Floats a pill and touchpad over other apps. Green means a host is " +
-                                "connected, amber means setup is needed, red means Bluetooth is " +
-                                "off. It comes back when you open the app."
+                                "connected, red means action is needed (setup or Bluetooth off). " +
+                                "It comes back when you open the app."
                         } else {
                             "Needs the \"Display over other apps\" permission. Tap the switch to grant it."
                         },

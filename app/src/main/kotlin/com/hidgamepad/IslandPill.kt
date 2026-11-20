@@ -23,11 +23,11 @@ private val PillBlack = Color(0xFF0B0B0F)
 
 /**
  * Dot colour is a pure function of the phase, so "green means connected" can be tested
- * without a device. Amber is reserved for states the user can still fix; grey is terminal.
+ * without a device. Red means action is needed (setup or Bluetooth off); grey is terminal.
  */
 fun islandDotColor(phase: IslandPhase): Color = when (phase) {
     IslandPhase.CONNECTED -> Color(0xFF34C759)
-    IslandPhase.SETUP_NEEDED -> Color(0xFFFF9F0A)
+    IslandPhase.SETUP_NEEDED -> Color(0xFFFF3B30)
     IslandPhase.BLUETOOTH_OFF -> Color(0xFFFF3B30)
     IslandPhase.UNSUPPORTED -> Color(0xFF8E8E93)
 }
