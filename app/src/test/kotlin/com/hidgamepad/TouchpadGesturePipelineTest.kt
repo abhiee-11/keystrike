@@ -27,7 +27,6 @@ class TouchpadGesturePipelineTest {
             bridge.dispatch(recognizer.frame(PadFrame(t, pts.toList())))
         }
 
-        /** Runs the pending delayed actions, as the main-thread handler would. */
         fun runScheduled() {
             val copy = scheduled.toList()
             scheduled.clear()
@@ -36,26 +35,12 @@ class TouchpadGesturePipelineTest {
     }
 
     @Test
-    fun `two finger tap ends in a right click report`() {
+    fun `two finger tap ends in a left click report`() {
         val c = Capture()
-        // Both fingers down, then they leave a few frames apart, as on real hardware.
         c.frame(0, PadPoint(1, 100f, 200f), PadPoint(2, 140f, 200f))
         c.frame(40, PadPoint(1, 100f, 200f), PadPoint(2, 140f, 200f))
         c.frame(80, PadPoint(1, 100f, 200f))
         c.frame(120)
-        c.runScheduled()
-
-        val pressed = c.mouse.last { it.buttons != 0 }
-        assertEquals(0x02, pressed.buttons)
-        // The release must follow the press.
-        assertEquals(0, c.mouse.last().buttons)
-    }
-
-    @Test
-    fun `one finger tap ends in a left click report`() {
-        val c = Capture()
-        c.frame(0, PadPoint(1, 100f, 200f))
-        c.frame(60)
         c.runScheduled()
 
         val pressed = c.mouse.last { it.buttons != 0 }
@@ -64,7 +49,31 @@ class TouchpadGesturePipelineTest {
     }
 
     @Test
-    fun `two finger tap where the second finger lands late is still a right click`() {
+    fun `a single finger tap sends no click report`() {
+        val c = Capture()
+        c.frame(0, PadPoint(1, 100f, 200f))
+        c.frame(60)
+        c.runScheduled()
+
+        assertEquals(emptyList<MouseState>(), c.mouse)
+    }
+
+    @Test
+    fun `a double tap ends in a right click report`() {
+        val c = Capture()
+        c.frame(0, PadPoint(1, 100f, 200f))
+        c.frame(60)
+        c.frame(150, PadPoint(1, 101f, 200f))
+        c.frame(210)
+        c.runScheduled()
+
+        val pressed = c.mouse.last { it.buttons != 0 }
+        assertEquals(0x02, pressed.buttons)
+        assertEquals(0, c.mouse.last().buttons)
+    }
+
+    @Test
+    fun `two finger tap where the second finger lands late is still left click`() {
         val c = Capture()
         c.frame(0, PadPoint(1, 100f, 200f))
         c.frame(50, PadPoint(1, 103f, 200f))
@@ -73,7 +82,7 @@ class TouchpadGesturePipelineTest {
         c.runScheduled()
 
         val pressed = c.mouse.last { it.buttons != 0 }
-        assertEquals(0x02, pressed.buttons)
+        assertEquals(0x01, pressed.buttons)
     }
 
     @Test

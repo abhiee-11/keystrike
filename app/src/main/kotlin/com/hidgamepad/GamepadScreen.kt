@@ -574,8 +574,8 @@ fun GamepadScreen(
                         gesturesEnabled = touchGesturesEnabled,
                     )
                     Text(
-                        "Tap = click · 2-finger tap = right click · 2-finger drag = scroll · " +
-                            "pinch = zoom · double-tap then drag = drag · 3-finger tap/swipe",
+                        "Double-tap = right click · 2-finger tap = left click · " +
+                            "2-finger drag = scroll",
                         fontSize = 10.sp,
                         color = PadColors.secondary,
                         maxLines = 2,
@@ -1478,7 +1478,6 @@ private fun SettingsPanel(
                             Button(onClick = { onHostType(type) }, modifier = Modifier.height(48.dp)) { Text(hostTitle(type)) }
                         }
                     }
-                    Text("Decides what three-finger swipes send. Change it if the swipes do nothing.", fontSize = 11.sp, color = PadColors.secondary)
                     Text(
                         "Both host types use ${profileLabel(HidProfile.COMPOSITE)}. Host type changes gesture mapping " +
                             "and gamepad button ordering immediately. Re-pair only if this host was paired to an older " +
@@ -1522,8 +1521,8 @@ private fun SettingsPanel(
                         Switch(checked = touchGesturesEnabled, onCheckedChange = onTouchGestures)
                     }
                     Text(
-                        "Off makes the Mouse-mode touchpad ignore taps, scrolls, pinches and swipes. " +
-                            "It still draws, and the host receives nothing.",
+                        "Off makes the Mouse-mode touchpad ignore double-taps, two-finger taps " +
+                            "and two-finger scrolls. It still draws, and the host receives nothing.",
                         fontSize = 11.sp,
                         color = PadColors.secondary,
                     )
