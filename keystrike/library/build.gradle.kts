@@ -1,0 +1,10 @@
+plugins { id("com.android.library") }
+android {
+    namespace = "com.keystrike.library"
+    compileSdk = 35
+    defaultConfig { minSdk = 28 }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+}
+dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+}
