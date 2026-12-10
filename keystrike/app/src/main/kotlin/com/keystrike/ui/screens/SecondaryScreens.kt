@@ -2,6 +2,7 @@ package com.keystrike.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,7 +31,7 @@ import java.util.Locale
 @Composable
 private fun TopBar(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("← Back", color = KsAccent) }
+        TextButton(onClick = onBack) { Text(" - ?< Back", color = KsAccent) }
         Spacer(Modifier.width(8.dp))
         Text(title, color = KsAccent, fontSize = 14.sp, fontFamily = Mono)
     }
@@ -39,36 +40,32 @@ private fun TopBar(title: String, onBack: () -> Unit) {
 @Composable
 fun DocsScreen(onBack: () -> Unit) {
     var q by remember { mutableStateOf("") }
-    val docs = listOf(
-        "TEXT \"hello\"" to "Types text using the selected keyboard layout. Unsupported chars produce warnings.",
-        "TEXTLN \"hello\"" to "Types text then presses Enter.",
-        "KEY ENTER" to "Presses and releases a named key (ENTER, TAB, ESC, F1..F12, arrows, etc).",
-        "COMBO CTRL+ALT+T" to "Presses modifiers + key together, then releases.",
-        "HOLD SHIFT / RELEASE ALL" to "Holds a key/modifier. RELEASE ALL releases everything.",
-        "WAIT 500" to "Pauses execution for N milliseconds.",
-        "REPEAT 3 ... END" to "Repeats a block N times.",
-        "PARAM name default" to "Declares a runtime parameter (default used when not provided).",
-        "LET name value" to "Sets a variable for simple substitution.",
-        "MOUSE MOVE dx dy" to "Moves mouse by relative HID units (-127..127).",
-        "MOUSE CLICK LEFT" to "Clicks LEFT/RIGHT/MIDDLE mouse button.",
-        "MOUSE SCROLL n" to "Scrolls mouse wheel.",
-        "REM comment" to "Comment line. # and // are also comments.",
-        "Dry-run" to "Runs real parser/compiler/execution against RecordingSink; no Bluetooth output.",
-        "Layouts" to "US/UK/DE/FR map chars to HID scancodes. Unsupported chars are reported, never silently substituted.",
-        "Safety" to "Emergency stop cancels execution and releases held inputs. No auto-run on app reopen."
-    )
-    val filtered = docs.filter { q.isBlank() || it.first.contains(q, true) || it.second.contains(q, true) }
+    val results = com.keystrike.documentation.LanguageReference.search(q)
     Column(Modifier.fillMaxSize().background(KsBg).padding(12.dp)) {
         TopBar("DOCUMENTATION", onBack)
         OutlinedTextField(value = q, onValueChange = { q = it }, label = { Text("Search docs") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+        Text("${results.size} entry/entries", color = KsTextDim, fontSize = 11.sp, fontFamily = Mono)
         Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(filtered) { (k, v) ->
+            items(results) { d ->
                 Card(colors = CardDefaults.cardColors(containerColor = KsSurface), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(k, color = KsText, fontFamily = Mono, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            d.section.uppercase(),
+                            color = KsTextDim, fontSize = 10.sp, fontFamily = Mono
+                        )
+                        Text(d.signature, color = KsText, fontFamily = Mono, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
-                        Text(v, color = KsTextDim, fontSize = 12.sp)
+                        Text(d.description, color = KsTextDim, fontSize = 12.sp)
+                        if (d.example.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                d.example,
+                                color = KsGreen, fontFamily = Mono, fontSize = 11.sp,
+                                modifier = Modifier.background(KsSurface2, MaterialTheme.shapes.small)
+                                    .padding(6.dp).fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
@@ -91,6 +88,28 @@ fun HostsScreen(container: AppContainer, onBack: () -> Unit, snackbar: SnackbarH
         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Host name") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
         Spacer(Modifier.height(4.dp))
         OutlinedTextField(value = addr, onValueChange = { addr = it }, label = { Text("MAC address") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+        Spacer(Modifier.height(4.dp))
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        var paired by remember { mutableStateOf<List<com.keystrike.hid.HostDevice>>(emptyList()) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ActionBtn("Paired devices") { paired = com.keystrike.hid.PairedDevices.list(ctx) }
+            Text(
+                if (paired.isEmpty()) "Fill name + MAC from your paired list"
+                else "${paired.size} paired - tap to fill",
+                color = KsTextDim, fontSize = 11.sp
+            )
+        }
+        if (paired.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                paired.forEach { d ->
+                    AssistChip(
+                        onClick = { name = d.name; addr = d.address },
+                        label = { Text("${d.name}  ${d.address}", fontSize = 10.sp, fontFamily = Mono) },
+                        colors = AssistChipDefaults.assistChipColors(labelColor = KsTextDim)
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionBtn("Save host") { if (addr.isNotBlank()) { container.hostStore.add(name.ifBlank { "Host" }, addr.trim()); name = ""; addr = "" } }
@@ -141,67 +160,17 @@ fun SnapshotsScreen(container: AppContainer, onBack: () -> Unit, onOpen: (String
 }
 
 @Composable
-fun DebuggerScreen(container: AppContainer, scriptText: String, onBack: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var log by remember { mutableStateOf("Parse a script then Step/Run.") }
-    var idx by remember { mutableIntStateOf(0) }
-    val program = remember(scriptText) { (parse(scriptText) as? ParseResult.Success)?.program }
-    val stmts = program?.statements ?: emptyList()
-
-    Column(Modifier.fillMaxSize().background(KsBg).padding(12.dp)) {
-        TopBar("DEBUGGER", onBack)
-        if (program == null) {
-            Text("Parse error in current script. Fix it in Studio.", color = KsError)
-            return
-        }
-        Text("${stmts.size} statement(s) · cursor=$idx", color = KsTextDim, fontSize = 12.sp)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionBtn("Step") {
-                if (idx >= stmts.size) { log = "End of script."; return@ActionBtn }
-                val s = stmts[idx]
-                val one = com.keystrike.language.Program(listOf(s))
-                scope.launch {
-                    container.recordingSink.clear()
-                    val engine = ExecutionEngine(container.recordingSink)
-                    val r = engine.run(one, container.settings.layout())
-                    log = "Step ${idx + 1}/${stmts.size}: ${s::class.simpleName} @line ${s.pos.line}\nState=${r.state} reports=${r.reportsSent}\n${r.error ?: ""}"
-                    idx++
-                }
-            }
-            ActionBtn("Run to End", accent = true) {
-                scope.launch {
-                    container.recordingSink.clear()
-                    val engine = ExecutionEngine(container.recordingSink)
-                    val sb = StringBuilder()
-                    val r = engine.run(program, container.settings.layout()) { ev ->
-                        if (ev is ExecutionEvent.InstructionStarted) sb.appendLine("[${ev.line}] ${ev.description}")
-                        if (ev is ExecutionEvent.Error) sb.appendLine("ERR: ${ev.message}")
-                    }
-                    log = sb.toString() + "\nState=${r.state} reports=${r.reportsSent} warnings=${r.warnings.size}\n${r.error ?: ""}"
-                    idx = stmts.size
-                }
-            }
-            ActionBtn("Reset") { idx = 0; log = "Reset." }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("Current statements:", color = KsTextDim, fontSize = 11.sp)
-        LazyColumn(Modifier.weight(1f)) {
-            items(stmts.mapIndexed { i, s -> i to s }) { (i, s) ->
-                val marker = if (i == idx) ">>" else "  "
-                Text("$marker ${i + 1}. ${s::class.simpleName} line=${s.pos.line}", color = if (i == idx) KsAccent else KsText, fontFamily = Mono, fontSize = 12.sp)
-            }
-        }
-        Box(Modifier.fillMaxWidth().heightIn(min = 100.dp).background(KsSurface2).padding(8.dp)) {
-            Text(log, color = KsText, fontFamily = Mono, fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
 fun ConsoleScreen(container: AppContainer, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var reports by remember { mutableStateOf(container.recordingSink.reports) }
+    val fontSize by container.settings.consoleFont.collectAsState()
+    val colorName by container.settings.consoleColor.collectAsState()
+    val textColor = when (colorName) {
+        "green" -> androidx.compose.ui.graphics.Color(0xFF7FC98F)
+        "cyan" -> androidx.compose.ui.graphics.Color(0xFF66B8D6)
+        "grey" -> KsTextDim
+        else -> androidx.compose.ui.graphics.Color(0xFFD4A24C)
+    }
     Column(Modifier.fillMaxSize().background(KsBg).padding(12.dp)) {
         TopBar("CONSOLE / REPORT LOG", onBack)
         Text("Last recorded reports: ${reports.size}", color = KsTextDim, fontSize = 12.sp)
@@ -213,7 +182,7 @@ fun ConsoleScreen(container: AppContainer, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(reports.takeLast(200)) { r ->
-                Text("${r.kind} ${r.label}  ${r.bytes.joinToString(" ") { b -> (b.toInt() and 0xFF).toString(16).padStart(2,'0') }}", color = KsText, fontFamily = Mono, fontSize = 11.sp)
+                Text("${r.kind} ${r.label}  ${r.bytes.joinToString(" ") { b -> (b.toInt() and 0xFF).toString(16).padStart(2,'0') }}", color = textColor, fontFamily = Mono, fontSize = fontSize.sp)
             }
         }
     }

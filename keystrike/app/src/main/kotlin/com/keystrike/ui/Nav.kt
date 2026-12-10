@@ -18,14 +18,16 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Settings("Settings", Icons.Filled.Settings),
 }
 
-enum class SubScreen { None, Docs, Hosts, Snapshots, Debugger, Console, Inspector }
+enum class SubScreen {
+    None, Docs, Hosts, Snapshots, Debugger, Console, Inspector, History, Queue, Extensions, Backup, Templates,
+}
 
 @Composable
 fun KeystrikeRoot(container: AppContainer) {
     var tab by remember { mutableStateOf(Tab.Studio) }
     var sub by remember { mutableStateOf(SubScreen.None) }
-    var editorName by remember { mutableStateOf("untitled") }
-    var editorText by remember { mutableStateOf(DEFAULT_SCRIPT) }
+    val tabs = remember { EditorTabsState().apply { open("untitled", DEFAULT_SCRIPT) } }
+    val active = tabs.active()
     val snackbar = remember { SnackbarHostState() }
 
     Scaffold(
@@ -52,37 +54,55 @@ fun KeystrikeRoot(container: AppContainer) {
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when {
-                sub == SubScreen.Docs -> DocsScreen(onBack = { sub = SubScreen.None })
-                sub == SubScreen.Hosts -> HostsScreen(container, onBack = { sub = SubScreen.None }, snackbar = snackbar)
-                sub == SubScreen.Snapshots -> SnapshotsScreen(container, onBack = { sub = SubScreen.None }, onOpen = { n, c -> editorName = n; editorText = c; sub = SubScreen.None; tab = Tab.Studio })
-                sub == SubScreen.Debugger -> DebuggerScreen(container, scriptText = editorText, onBack = { sub = SubScreen.None })
-                sub == SubScreen.Console -> ConsoleScreen(container, onBack = { sub = SubScreen.None })
-                sub == SubScreen.Inspector -> InspectorScreen(container, onBack = { sub = SubScreen.None })
-                tab == Tab.Studio -> StudioScreen(
-                    container = container,
-                    name = editorName,
-                    text = editorText,
-                    onNameChange = { editorName = it },
-                    onTextChange = { editorText = it },
+            when (sub) {
+                SubScreen.Docs -> DocsScreen(onBack = { sub = SubScreen.None })
+                SubScreen.Hosts -> HostsScreen(container, onBack = { sub = SubScreen.None }, snackbar = snackbar)
+                SubScreen.Snapshots -> SnapshotsScreen(
+                    container, onBack = { sub = SubScreen.None },
+                    onOpen = { n, c -> tabs.open(n, c); sub = SubScreen.None; tab = Tab.Studio }
+                )
+                SubScreen.Debugger -> DebuggerScreen(
+                    container, scriptText = active?.text ?: "",
+                    onBack = { sub = SubScreen.None }
+                )
+                SubScreen.Console -> ConsoleScreen(container, onBack = { sub = SubScreen.None })
+                SubScreen.Inspector -> InspectorScreen(container, onBack = { sub = SubScreen.None })
+                SubScreen.History -> HistoryScreen(container, onBack = { sub = SubScreen.None }, snackbar = snackbar)
+                SubScreen.Queue -> QueueScreen(container, scriptName = active?.name ?: "", onBack = { sub = SubScreen.None }, snackbar = snackbar)
+                SubScreen.Extensions -> ExtensionsScreen(container, onBack = { sub = SubScreen.None }, snackbar = snackbar)
+                SubScreen.Backup -> BackupScreen(container, onBack = { sub = SubScreen.None }, snackbar = snackbar)
+                SubScreen.Templates -> TemplatesScreen(
+                    container, onBack = { sub = SubScreen.None },
+                    onOpen = { n, c -> tabs.open(n, c); sub = SubScreen.None; tab = Tab.Studio },
                     snackbar = snackbar,
                 )
-                tab == Tab.Library -> LibraryScreen(
-                    container = container,
-                    onOpen = { name, content ->
-                        editorName = name
-                        editorText = content
-                        tab = Tab.Studio
-                    },
-                    snackbar = snackbar,
-                )
-                tab == Tab.Execute -> ExecuteScreen(
-                    container = container,
-                    scriptName = editorName,
-                    scriptText = editorText,
-                    snackbar = snackbar,
-                )
-                tab == Tab.Settings -> SettingsScreen(container = container, snackbar = snackbar, onOpen = { sub = it })
+                SubScreen.None -> when (tab) {
+                    Tab.Studio -> StudioScreen(
+                        container = container,
+                        tabs = tabs,
+                        snackbar = snackbar,
+                        onOpenDebugger = { sub = SubScreen.Debugger },
+                    )
+                    Tab.Library -> LibraryScreen(
+                        container = container,
+                        onOpen = { name, content ->
+                            tabs.open(name, content, reuseIfOpen = false)
+                            tab = Tab.Studio
+                        },
+                        snackbar = snackbar,
+                    )
+                    Tab.Execute -> ExecuteScreen(
+                        container = container,
+                        scriptName = active?.name ?: "untitled",
+                        scriptText = active?.text ?: "",
+                        snackbar = snackbar,
+                    )
+                    Tab.Settings -> SettingsScreen(
+                        container = container,
+                        snackbar = snackbar,
+                        onOpen = { sub = it },
+                    )
+                }
             }
         }
     }

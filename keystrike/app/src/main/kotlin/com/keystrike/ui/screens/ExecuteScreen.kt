@@ -1,6 +1,7 @@
 package com.keystrike.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -77,6 +78,32 @@ fun ExecuteScreen(
             Spacer(Modifier.height(4.dp))
             OutlinedTextField(value = hostAddress, onValueChange = { hostAddress = it }, label = { Text("Host MAC (AA:BB:CC:DD:EE:FF)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
             Spacer(Modifier.height(6.dp))
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var paired by remember { mutableStateOf<List<com.keystrike.hid.HostDevice>>(emptyList()) }
+            var pairedMessage by remember { mutableStateOf("") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionBtn("Paired devices") {
+                    paired = com.keystrike.hid.PairedDevices.list(ctx)
+                    pairedMessage = when {
+                        !com.keystrike.hid.PairedDevices.isBluetoothOn(ctx) -> "Bluetooth is off. Turn it on in system settings."
+                        paired.isEmpty() -> "No paired devices. Pair the PC in system Bluetooth settings first."
+                        else -> "${paired.size} paired device(s) - tap one to fill."
+                    }
+                }
+                Text(pairedMessage, color = KsTextDim, fontSize = 11.sp, fontFamily = Mono)
+            }
+            if (paired.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    paired.forEach { d ->
+                        AssistChip(
+                            onClick = { hostName = d.name; hostAddress = d.address },
+                            label = { Text("${d.name}  ${d.address}", fontSize = 10.sp, fontFamily = Mono) },
+                            colors = AssistChipDefaults.assistChipColors(labelColor = KsTextDim)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionBtn("Connect") {
                     scope.launch {
@@ -134,6 +161,7 @@ fun ExecuteScreen(
                         output = log.toString()
                     }
                     lastState = result.state
+                    container.history.add(container.history.entryFor(scriptName, mode, result, result.reportsSent))
                     val reportInfo = if (mode == "dry-run") "\nRecorded reports: ${container.recordingSink.reports.size}" else ""
                     output = log.toString() + "\nState: ${result.state}\nReports sent: ${result.reportsSent}" +
                         "\nWarnings: ${result.warnings.size}" + (result.error?.let { "\nError: $it" } ?: "") + reportInfo

@@ -41,8 +41,7 @@ class ParserTest {
         assertTrue(f.errors.any { it.pos.line == 1 && it.message.contains("Unknown command") })
     }
 
-    @Test fun parsesParamAndRelease() {
-        val r = parse("""
+    @Test fun parsesParamAndRelease() {        val r = parse("""
             PARAM name "world"
             TEXT name
             RELEASE ALL
@@ -52,5 +51,23 @@ class ParserTest {
         assertEquals("name", param.name)
         assertEquals("world", param.defaultValue)
         assertEquals("ALL", (p.statements[2] as ReleaseStmt).target)
+    }
+
+    @Test fun parsesNegativeMouseValues() {
+        val p = (parse("MOUSE SCROLL -3\nMOUSE MOVE -20 15") as ParseResult.Success).program
+        assertEquals(-3, (p.statements[0] as MouseScrollStmt).amount)
+        val move = p.statements[1] as MouseMoveStmt
+        assertEquals(-20, move.x)
+        assertEquals(15, move.y)
+    }
+
+    @Test fun negativeSignDoesNotBreakHyphenatedNames() {
+        val p = (parse("KEY PAGE-DOWN") as ParseResult.Success).program
+        assertEquals("PAGE-DOWN", (p.statements[0] as KeyStmt).key)
+    }
+
+    @Test fun negativeWaitIsRejected() {
+        val f = parse("WAIT -5") as ParseResult.Failure
+        assertTrue(f.errors.any { it.message.contains("WAIT must be") })
     }
 }

@@ -125,7 +125,9 @@ class BluetoothHidSink(private val context: Context) : HidSink {
         val id = when (report.kind) {
             ReportKind.KEYBOARD -> 1
             ReportKind.MOUSE -> 2
-            ReportKind.CONSUMER -> 3
+            ReportKind.CONSUMER -> return Result.failure(
+                IllegalStateException("Consumer-control reports are not exposed by this HID descriptor")
+            )
         }
         return try {
             val ok = d.sendReport(h, id, report.bytes)

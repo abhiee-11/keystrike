@@ -1,5 +1,8 @@
-package com.keystrike.validation
+﻿package com.keystrike.validation
 
+import com.keystrike.compatibility.AdviceLevel
+import com.keystrike.compatibility.CompatibilityAdvisor
+import com.keystrike.compatibility.OsProfile
 import com.keystrike.language.*
 import com.keystrike.typing.*
 
@@ -17,7 +20,7 @@ data class ValidationReport(val issues: List<ValidationIssue>) {
 }
 
 object Validator {
-    fun validate(source: String, layout: Layout = UsLayout): ValidationReport {
+    fun validate(source: String, layout: Layout = UsLayout, osProfile: String = "UNIVERSAL"): ValidationReport {
         val issues = mutableListOf<ValidationIssue>()
         if (source.isBlank()) {
             issues += ValidationIssue(Severity.ERROR, null, "Script is empty.")
@@ -62,6 +65,13 @@ object Validator {
             }
         }
         walk(program.statements)
+        CompatibilityAdvisor.advise(source, OsProfile.byName(osProfile)).forEach { advice ->
+            issues += ValidationIssue(
+                if (advice.level == AdviceLevel.WARNING) Severity.WARNING else Severity.INFO,
+                null,
+                advice.message,
+            )
+        }
         if (issues.isEmpty()) issues += ValidationIssue(Severity.INFO, null, "No issues found. ${program.statements.size} statement(s).")
         return ValidationReport(issues)
     }

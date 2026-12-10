@@ -31,6 +31,15 @@ fun LibraryScreen(
     var renameValue by remember { mutableStateOf("") }
     var showImport by remember { mutableStateOf(false) }
     var duckyText by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+
+    val entries = remember(scripts) {
+        scripts.map { com.keystrike.library.ScriptQuery.Entry(it.name, it.content, it.modified) }
+    }
+    val visibleNames = remember(entries, query) {
+        com.keystrike.library.ScriptQuery.search(entries, query, inContent = true).map { it.name }.toSet()
+    }
+    val visible = scripts.filter { it.name in visibleNames }
 
     Column(Modifier.fillMaxSize().background(KsBg).padding(12.dp)) {
         Text("LIBRARY", color = KsAccent, fontSize = 12.sp, fontFamily = Mono)
@@ -46,10 +55,16 @@ fun LibraryScreen(
                 colors = fieldColors(),
             )
             ActionBtn("Create", accent = true) {
-                val n = newName.ifBlank { "script_${System.currentTimeMillis() % 100000}" }
-                container.scriptStore.save(n, "REM $n\nTEXT \"Hello\"\n")
-                newName = ""
-                scope.launch { snackbar.showSnackbar("Created '$n'") }
+                val raw = newName.ifBlank { "script_${System.currentTimeMillis() % 100000}" }
+                val problem = com.keystrike.projects.ProjectNaming.validate(raw)
+                if (problem != null) {
+                    scope.launch { snackbar.showSnackbar(problem) }
+                } else {
+                    val n = com.keystrike.projects.ProjectNaming.unique(raw, scripts.map { it.name })
+                    container.scriptStore.save(n, "REM $n\nTEXT \"Hello\"\n")
+                    newName = ""
+                    scope.launch { snackbar.showSnackbar("Created '$n'") }
+                }
             }
         }
 
@@ -76,17 +91,36 @@ fun LibraryScreen(
             }
         }
 
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = query, onValueChange = { query = it },
+            label = { Text("Search name or content") }, singleLine = true,
+            leadingIcon = { Text("?", color = KsTextDim) },
+            trailingIcon = {
+                if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("clear", color = KsTextDim, fontSize = 11.sp) }
+            },
+            modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
+        )
+
         Spacer(Modifier.height(12.dp))
-        Text("${scripts.size} script(s)", color = KsTextDim, fontSize = 11.sp, fontFamily = Mono)
+        Text(
+            if (query.isBlank()) "${scripts.size} script(s)"
+            else "${visible.size} of ${scripts.size} script(s)",
+            color = KsTextDim, fontSize = 11.sp, fontFamily = Mono
+        )
         Spacer(Modifier.height(6.dp))
 
-        if (scripts.isEmpty()) {
+        if (visible.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text("No scripts yet. Create one or save from Studio.", color = KsTextDim)
+                Text(
+                    if (scripts.isEmpty()) "No scripts yet. Create one or save from Studio."
+                    else "No script matches \"$query\".",
+                    color = KsTextDim
+                )
             }
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(scripts, key = { it.name }) { s ->
+                items(visible, key = { it.name }) { s ->
                     Card(colors = CardDefaults.cardColors(containerColor = KsSurface), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

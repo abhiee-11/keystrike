@@ -43,6 +43,7 @@ class Lexer(private val source: String) {
         if (c == '"') return string(pos)
         if (c == '+') { advance(); return Token(TokenKind.PLUS, "+", pos) }
         if (c == '=') { advance(); return Token(TokenKind.EQUAL, "=", pos) }
+        if (c == '-' && peek2().isDigit()) return number(pos, negative = true)
         if (c.isDigit()) return number(pos)
         if (isIdentStart(c)) return ident(pos)
         // unknown single char - emit as ident so parser can handle symbols like ; [ ]
@@ -73,8 +74,9 @@ class Lexer(private val source: String) {
         return Token(TokenKind.STRING, sb.toString(), pos)
     }
 
-    private fun number(pos: SourcePos): Token {
+    private fun number(pos: SourcePos, negative: Boolean = false): Token {
         val sb = StringBuilder()
+        if (negative) sb.append(advance()) // '-'
         while (peek().isDigit()) sb.append(advance())
         return Token(TokenKind.NUMBER, sb.toString(), pos)
     }
