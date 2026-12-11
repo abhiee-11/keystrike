@@ -7,7 +7,7 @@ import org.junit.Test
 class SettingsSectionsTest {
 
     @Test
-    fun `there are five sections in order`() {
+    fun `there are six sections in order`() {
         assertEquals(
             listOf(
                 SettingsSection.CONNECTION,
@@ -15,6 +15,7 @@ class SettingsSectionsTest {
                 SettingsSection.NOTCHPAD,
                 SettingsSection.RGB,
                 SettingsSection.INFORMATION,
+                SettingsSection.PAYLOAD,
             ),
             settingsSections,
         )
@@ -26,6 +27,14 @@ class SettingsSectionsTest {
         assertEquals("NotchPad", notchpad.title)
         assertEquals("Pill, position, overlay", notchpad.summary)
         assertTrue("the pill belongs next to the controls", settingsSections.indexOf(notchpad) == 2)
+    }
+
+    @Test
+    fun `Payload is the last section`() {
+        val payload = SettingsSection.PAYLOAD
+        assertEquals("Keystrike", payload.title)
+        assertEquals("Type a script to the host", payload.summary)
+        assertEquals("Payload must sit last", settingsSections.size - 1, settingsSections.indexOf(payload))
     }
 
     @Test

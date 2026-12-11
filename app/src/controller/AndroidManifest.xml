@@ -1,0 +1,56 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!--
+          Full controller app: landscape, owns every surface (gamepad, touchpad, keyboard).
+          Every configuration change is absorbed here so a rotation never releases inputs or
+          re-registers the HID device.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          specialUse, not connectedDevice: the pill must exist while HID is off, so claiming a
+          Bluetooth-device service type would be untrue. stopWithTask=false because switching to
+          the app being controlled is the whole point.
+        -->
+        <service
+            android:name=".NotchPadService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="floating touchpad overlay" />
+        </service>
+
+        <receiver
+            android:name=".IslandWidgetProvider"
+            android:exported="false"
+            android:label="NotchPad">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/island_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".NotchPadWidgetToggleActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>

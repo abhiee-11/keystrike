@@ -7,6 +7,9 @@ enum class SettingsSection(val title: String, val summary: String) {
     NOTCHPAD("NotchPad", "Pill, position, overlay"),
     RGB("RGB backlight", "Effects and colours"),
     INFORMATION("Information", "Help and status"),
+
+    /** Last, and not a mode: tapping it opens [PayloadActivity], it never changes the HID profile. */
+    PAYLOAD("Keystrike", "Type a script to the host"),
 }
 
 /** The five pages, in the order the Settings list shows them. */

@@ -844,6 +844,16 @@ class HidGamepadManager(context: Context) {
         sendReportNow(KEYBOARD_REPORT_ID, report)
     }
 
+    /**
+     * Sends a raw keyboard report (report ID 1) exactly as given, bypassing the state cache.
+     * The Payload RAW command uses it. False means a wrong size or no usable host.
+     */
+    fun sendRawKeyboardReport(report: ByteArray): Boolean {
+        if (report.size != KEYBOARD_REPORT_SIZE) return false
+        lastKeyboardReport = report.copyOf()
+        return sendReportNow(KEYBOARD_REPORT_ID, report)
+    }
+
     fun sendMouse(state: MouseState) {
         if (hostDevice == null) return
         // Relative movement must be delivered once per report: the 60 Hz path never logs, so a
@@ -859,14 +869,14 @@ class HidGamepadManager(context: Context) {
      *   to logcat costs a string allocation per report, up to 60 times a second on the main
      *   thread, and buries the transition lines that actually matter.
      */
-    private fun sendReportNow(reportId: Int, payload: ByteArray, log: Boolean = true) {
+    private fun sendReportNow(reportId: Int, payload: ByteArray, log: Boolean = true): Boolean {
         val device = hostDevice ?: run {
             Log.w(TAG, "sendReportNow id=$reportId dropped: no connected host")
-            return
+            return false
         }
         val hd = hidDevice ?: run {
             Log.w(TAG, "sendReportNow id=$reportId dropped: no HID device proxy; host=${hostLabel(device)}")
-            return
+            return false
         }
         // sendReport() returning true only means the stack accepted the write, so a stale host
         // reference must not stream reports. The cached state is refreshed on every stack
@@ -878,7 +888,7 @@ class HidGamepadManager(context: Context) {
                 lastDeliveryDropLogAt = now
                 Log.w(TAG, "sendReportNow id=$reportId dropped: host not connected connState=$connState")
             }
-            return
+            return false
         }
         try {
             val accepted = hd.sendReport(device, reportId, payload)
@@ -894,10 +904,13 @@ class HidGamepadManager(context: Context) {
                 Log.w(TAG, "Bluetooth stack rejected a HID report (id=$reportId); re-checking host")
                 mainHandler.post { refreshConnected("report rejected") }
             }
+            return accepted
         } catch (_: IllegalArgumentException) {
             Log.w(TAG, "sendReport id=$reportId failed: IllegalArgumentException")
+            return false
         } catch (_: SecurityException) {
             Log.w(TAG, "sendReport id=$reportId failed: SecurityException")
+            return false
         }
     }
 

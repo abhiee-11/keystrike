@@ -38,72 +38,24 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:label="Bluetooth Controller"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.HidController">
         <!--
-          The app is a one-hand landscape controller: the gamepad, the touchpad and the
-          keyboard all need the width. Every configuration change is absorbed here anyway —
-          recreating the activity on a layout change would release every held input
-          (onPause) and re-register the HID device mid-game, and would drop any screen the
-          user had open.
+          Keystrike script editor. Portrait because it is a text editor. Separate activity so it
+          never recreates the controller and drops held input.
         -->
         <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:screenOrientation="landscape"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:name=".PayloadActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".HidControllerService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
-        <!--
-          specialUse, not connectedDevice: the pill must exist while HID is off, so claiming a
-          Bluetooth-device service type would be untrue. stopWithTask=false because switching to
-          the app being controlled is the whole point.
-        -->
-        <service
-            android:name=".NotchPadService"
-            android:exported="false"
-            android:stopWithTask="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="floating touchpad overlay" />
-        </service>
-        <!--
-          Step 2 of the NotchPad plan: the same toggle the Settings switch provides, one tap from
-          the home screen. exported=false — only the system and this app deliver to it.
-        -->
-        <receiver
-            android:name=".IslandWidgetProvider"
-            android:exported="false"
-            android:label="NotchPad">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/island_widget_info" />
-        </receiver>
-        <!--
-          The widget's tap target. Transparent, instant, invisible in recents: it only exists so
-          the service start happens from a foreground activity, which every ROM allows.
-        -->
-        <activity
-            android:name=".NotchPadWidgetToggleActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:launchMode="singleInstance"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

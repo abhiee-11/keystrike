@@ -64,6 +64,20 @@ android {
         )
     }
 
+    flavorDimensions += "app"
+    productFlavors {
+        create("controller") {
+            dimension = "app"
+            applicationId = "com.hidgamepad"
+            manifestPlaceholders["appLabel"] = "Bluetooth Controller"
+        }
+        create("keystrike") {
+            dimension = "app"
+            applicationId = "com.hidgamepad.keystrike"
+            manifestPlaceholders["appLabel"] = "Keystrike"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

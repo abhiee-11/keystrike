@@ -438,28 +438,12 @@ fun GamepadScreen(
         assignKeyIds((wasdLayout().keys + keyboardRows().flatten() + functionRow()).distinct())
     }
 
-    /** Filter bonded devices to plausible HID hosts (Computer/Phone classes), fallback to all. */
-    fun filterPlausibleHosts(devices: List<BluetoothDevice>): List<BluetoothDevice> {
-        val plausible = devices.filter { device ->
-            try {
-                val btClass = device.bluetoothClass
-                val majorClass = btClass?.majorDeviceClass
-                // Major device classes: 0x01 = Computer (desktop, server, laptop), 0x02 = Phone
-                majorClass == android.bluetooth.BluetoothClass.Device.Major.COMPUTER ||
-                majorClass == android.bluetooth.BluetoothClass.Device.Major.PHONE
-            } catch (_: SecurityException) {
-                true // If we can't read class, include it
-            }
-        }
-        return if (plausible.isNotEmpty()) plausible else devices
-    }
-
     var devicesOpen by remember { mutableStateOf(false) }
     var deviceList by remember { mutableStateOf<List<BluetoothDevice>>(emptyList()) }
     LaunchedEffect(devicesOpen) {
         if (devicesOpen) {
             val allDevices = bondedDevices()
-            deviceList = filterPlausibleHosts(allDevices)
+            deviceList = plausibleHosts(allDevices)
         }
     }
 
@@ -1427,7 +1411,17 @@ private fun SettingsPanel(
                 modifier = Modifier.fillMaxWidth().height(48.dp),
             ) { Text("Report a problem") }
             for (item in settingsSections) {
-                SettingsRow(item.title, item.summary, onClick = { section = item })
+                SettingsRow(item.title, item.summary, onClick = {
+                    // Payload is a destination, not a settings page: it opens its own portrait
+                    // activity and leaves the HID profile untouched.
+                    if (item == SettingsSection.PAYLOAD) {
+                        settingsContext.startActivity(
+                            Intent(settingsContext, PayloadActivity::class.java),
+                        )
+                    } else {
+                        section = item
+                    }
+                })
             }
         } else {
             SettingsPageHeader(title = current.title, onBack = { section = null }, onClose = onClose)
@@ -1538,6 +1532,15 @@ private fun SettingsPanel(
                         Text("Android compatibility note: some Android phones do not support Bluetooth HID hosts.", fontSize = 12.sp, color = PadColors.secondary)
                     }
                     Text("Phone haptics are phone-local press feedback, not host-controlled game rumble.", fontSize = 12.sp, color = PadColors.secondary)
+                }
+                SettingsSection.PAYLOAD -> {
+                    // Unreachable: the list routes this row to PayloadActivity instead of opening a
+                    // page. Kept so the enum stays exhaustive.
+                    Text(
+                        "Keystrike opens in portrait.",
+                        fontSize = 12.sp,
+                        color = PadColors.secondary,
+                    )
                 }
                 SettingsSection.RGB -> {
                     // --- RGB backlight: a phone-only, purely visual effect ---
