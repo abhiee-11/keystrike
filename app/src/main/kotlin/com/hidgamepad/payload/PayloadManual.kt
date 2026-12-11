@@ -69,6 +69,32 @@ object PayloadManual {
         ),
     )
 
+    /** Rubber Ducky Script (DuckyScript) compatibility, line by line. */
+    val duckyCompatibility: List<String> = listOf(
+        "Classic Rubber Ducky lines work alongside the commands above; nothing else changes.",
+        "- REM comment                            same",
+        "- REM_BLOCK ... END_REM                  comment block",
+        "- STRING <text>                          = TEXT",
+        "- STRINGLN <text>                        type text then Enter",
+        "- DELAY <ms>                             = WAIT (aliases DELAY, SLEEP)",
+        "- DEFAULTDELAY <ms>                      = DEFAULT_DELAY",
+        "- REPEAT <n>                             repeat previous line n more times",
+        "- Bare key lines: ENTER, RETURN, TAB, ESC, ESCAPE, BACKSPACE, BKSP, SPACE,",
+        "  SPACEBAR, F1-F24, UP/DOWN/LEFT/RIGHT, UPARROW/DOWNARROW/LEFTARROW/RIGHTARROW,",
+        "  HOME, END, PAGEUP, PAGEDOWN, INSERT, INS, DELETE, DEL, CAPSLOCK, NUMLOCK,",
+        "  SCROLLLOCK, PRINTSCREEN, PAUSE, BREAK, MENU, APP, every key in KEY NAMES.",
+        "- Modifier combos, one key per line, separated by space, hyphen or plus:",
+        "  CTRL ALT DELETE   CTRL-ALT-DELETE   CTRL+ALT+DELETE   CTRL SHIFT ESC   GUI r",
+        "  Modifier aliases: CTRL/CONTROL/LCTRL/LCONTROL  SHIFT/LSHIFT",
+        "  ALT/LALT/OPTION  GUI/WIN/CMD/META/SUPER/WINDOWS/COMMAND/LWIN",
+        "  right side: RCTRL/RCONTROL  RSHIFT  RALT/ROPTION  RGUI/RWIN/RMETA/RCMD/",
+        "  RWINDOWS/RCOMMAND. A lone modifier presses that modifier alone.",
+        "- GUI, WINDOWS or COMMAND = WIN; on macOS WIN = Command. OPTION = ALT.",
+        "- Keystrike uses COMBO for explicit combos; KEYDOWN/KEYUP, KEYCODE, RAW and",
+        "  DEFAULT_DELAY forms are Keystrike extras. DuckyScript commands not listed",
+        "  here are rejected with a line number, not silently skipped.",
+    )
+
     val commands: List<Command> = listOf(
         Command(
             "# text    // text    REM text",
@@ -106,6 +132,9 @@ object PayloadManual {
         Command("WAIT <ms>", "Pause 0-60000 ms. Aliases DELAY and SLEEP."),
         Command("REPEAT <n>", "Repeat the previous command line n more times (1-1000)."),
         Command("DEFAULT_DELAY <ms>", "Pause after every key sent from this line on (0-60000)."),
+        Command("STRINGLN <text>", "Rubber Ducky: type the text, then press Enter."),
+        Command("REM_BLOCK", "Rubber Ducky: comment lines until END_REM."),
+        Command("END_REM", "Ends a REM_BLOCK comment block."),
     )
 
     val keyNames: String = listOf(
@@ -200,6 +229,9 @@ object PayloadManual {
         appendLine("5. KEYDOWN holds a key; KEYUP <spec> releases that key; KEYUP ALL clears all.")
         appendLine("6. RAW is exactly 8 hex bytes and is sent verbatim as report ID 1.")
         appendLine("7. There are no variables, conditions or loops. REPEAT is the only repetition.")
+        appendLine()
+        appendLine("RUBBER DUCKY SCRIPT COMPATIBILITY (DuckyScript)")
+        for (line in duckyCompatibility) appendLine(line)
         appendLine()
         appendLine("EXAMPLES")
         appendLine("# open Notepad on the host")

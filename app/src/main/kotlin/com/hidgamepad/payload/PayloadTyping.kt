@@ -84,7 +84,7 @@ object PayloadTyping {
         put("ENTER", KEY_ENTER); put("RETURN", KEY_ENTER)
         put("ESC", KEY_ESCAPE); put("ESCAPE", KEY_ESCAPE)
         put("BACKSPACE", KEY_BACKSPACE); put("BKSP", KEY_BACKSPACE)
-        put("TAB", KEY_TAB); put("SPACE", KEY_SPACE)
+        put("TAB", KEY_TAB); put("SPACE", KEY_SPACE); put("SPACEBAR", KEY_SPACE)
         put("DELETE", 0x4C); put("DEL", 0x4C)
         put("INSERT", 0x49); put("INS", 0x49)
         put("HOME", 0x4A); put("END", 0x4D)
@@ -97,6 +97,9 @@ object PayloadTyping {
         put("PRINTSCREEN", 0x46); put("PRTSC", 0x46)
         put("PAUSE", 0x48); put("BREAK", 0x48)
         put("MENU", 0x65); put("APPLICATION", 0x65); put("APP", 0x65)
+        // Rubber Ducky Script key aliases.
+        put("UPARROW", 0x52); put("DOWNARROW", 0x51)
+        put("LEFTARROW", 0x50); put("RIGHTARROW", 0x4F)
 
         // Function keys: F1-F12 are contiguous, then F13-F24 sit after PrintScreen.
         for (i in 1..12) put("F$i", 0x3A + (i - 1))
@@ -141,14 +144,14 @@ object PayloadTyping {
 
     /** Modifier names accepted inside `COMBO`, `KEYDOWN` and `KEYUP`. */
     fun modifierForName(name: String): Int? = when (name.trim().uppercase()) {
-        "CTRL", "CONTROL", "LCTRL" -> MOD_LEFT_CTRL
-        "RCTRL", "RIGHTCONTROL" -> MOD_RIGHT_CTRL
+        "CTRL", "CONTROL", "LCTRL", "LCONTROL" -> MOD_LEFT_CTRL
+        "RCTRL", "RCONTROL", "RIGHTCONTROL" -> MOD_RIGHT_CTRL
         "SHIFT", "LSHIFT" -> MOD_LEFT_SHIFT
         "RSHIFT" -> MOD_RIGHT_SHIFT
-        "ALT", "LALT" -> MOD_LEFT_ALT
-        "RALT" -> MOD_RIGHT_ALT
-        "WIN", "META", "CMD", "GUI", "SUPER", "LWIN" -> MOD_LEFT_GUI
-        "RWIN", "RMETA", "RCMD", "RGUI" -> MOD_RIGHT_GUI
+        "ALT", "LALT", "OPTION" -> MOD_LEFT_ALT
+        "RALT", "ROPTION" -> MOD_RIGHT_ALT
+        "WIN", "META", "CMD", "GUI", "SUPER", "LWIN", "WINDOWS", "COMMAND" -> MOD_LEFT_GUI
+        "RWIN", "RMETA", "RCMD", "RGUI", "RWINDOWS", "RCOMMAND" -> MOD_RIGHT_GUI
         else -> null
     }
 }

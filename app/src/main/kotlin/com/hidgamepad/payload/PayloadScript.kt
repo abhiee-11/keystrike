@@ -71,11 +71,22 @@ COMBO CTRL+A
         val problems = mutableListOf<PayloadProblem>()
         var defaultDelay = 0L
         var lastLine: List<PayloadEvent> = emptyList()
+        var inCommentBlock = false
 
         source.lineSequence().forEachIndexed { index, raw ->
             if (problems.size >= MAX_PROBLEMS) return@forEachIndexed
             val line = index + 1
-            val text = raw.trim()
+            val trimmed = raw.trim()
+            // Rubber Ducky `REM_BLOCK` ... `END_REM` comment blocks.
+            if (inCommentBlock) {
+                if (trimmed.equals("END_REM", ignoreCase = true)) inCommentBlock = false
+                return@forEachIndexed
+            }
+            if (trimmed.equals("REM_BLOCK", ignoreCase = true)) {
+                inCommentBlock = true
+                return@forEachIndexed
+            }
+            val text = trimmed
             if (text.isEmpty() || isComment(text)) return@forEachIndexed
 
             val command = text.substringBefore(' ').uppercase()
@@ -108,6 +119,26 @@ COMBO CTRL+A
                                 emitLine(PayloadEvent.Press(key))
                             }
                         }
+                    }
+                }
+
+                // Rubber Ducky STRINGLN: type the text, then press Enter.
+                "STRINGLN" -> {
+                    if (rest.isEmpty()) {
+                        problems += PayloadProblem(line, "$command needs something to type")
+                    } else {
+                        for (c in unquote(rest)) {
+                            val key = PayloadTyping.forChar(c)
+                            if (key == null) {
+                                problems += PayloadProblem(
+                                    line,
+                                    "cannot type ${describe(c)} on a US layout",
+                                )
+                            } else {
+                                emitLine(PayloadEvent.Press(key))
+                            }
+                        }
+                        emitLine(PayloadEvent.Press(PayloadKey(PayloadTyping.KEY_ENTER)))
                     }
                 }
 
@@ -196,7 +227,7 @@ COMBO CTRL+A
                     }
                 }
 
-                "DEFAULT_DELAY" -> {
+                "DEFAULT_DELAY", "DEFAULTDELAY" -> {
                     val ms = rest.toLongOrNull()
                     when {
                         ms == null || ms < 0 ->
@@ -210,7 +241,12 @@ COMBO CTRL+A
                     }
                 }
 
-                else -> problems += PayloadProblem(line, "unknown command '$command'")
+                else -> when (val parsed = parseBareDuckyKey(command, rest)) {
+                    // Rubber Ducky bare key lines: `ENTER`, `GUI r`, `CTRL ALT DELETE`, ...
+                    null -> problems += PayloadProblem(line, "unknown command '$command'")
+                    is ParsedKey.Ok -> emitLine(PayloadEvent.Press(parsed.key))
+                    is ParsedKey.Error -> problems += PayloadProblem(line, parsed.message)
+                }
             }
 
             if (produced.isNotEmpty()) {
@@ -264,6 +300,52 @@ COMBO CTRL+A
             modifiers = modifiers or bit
         }
         return ParsedKey.Ok(PayloadKey(key.usage, modifiers))
+    }
+
+    /**
+     * Classic Rubber Ducky bare-key lines. `command` is the first word; `rest` any remainder.
+     * Forms: `ENTER`, `GUI`, `GUI r`, `CTRL ALT DELETE`, `CTRL-ALT-DELETE`, `CTRL SHIFT ESC`.
+     * Returns null when the line is not a key line at all; [ParsedKey.Error] when it starts like
+     * one but is malformed.
+     */
+    private fun parseBareDuckyKey(command: String, rest: String): ParsedKey? {
+        val tokens = (listOf(command) + rest.split(Regex("\\s+")).filter { it.isNotEmpty() })
+            .flatMap { piece -> piece.split('-', '+').filter { it.isNotEmpty() } }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { it.uppercase() }
+        if (tokens.isEmpty()) return null
+
+        val firstIsKey = PayloadTyping.forName(tokens[0]) != null
+        val firstIsModifier = PayloadTyping.modifierForName(tokens[0]) != null
+        if (tokens.size == 1) {
+            if (firstIsKey) return ParsedKey.Ok(PayloadTyping.forName(tokens[0])!!)
+            if (firstIsModifier) {
+                return ParsedKey.Ok(PayloadKey(usage = 0, modifiers = PayloadTyping.modifierForName(tokens[0])!!))
+            }
+            return null
+        }
+        if (!firstIsKey && !firstIsModifier) return null
+
+        var modifiers = 0
+        var keyName: String? = null
+        var keyUsage: Int? = null
+        for (token in tokens) {
+            val bit = PayloadTyping.modifierForName(token)
+            if (bit != null) {
+                if (keyName != null) return ParsedKey.Error("modifier '$token' after key '$keyName'")
+                modifiers = modifiers or bit
+                continue
+            }
+            val key = PayloadTyping.forName(token)
+            if (key == null) return ParsedKey.Error("unknown key '$token'")
+            if (keyName != null) return ParsedKey.Error("only one key per line, extra '$token'")
+            keyName = token
+            keyUsage = key.usage
+        }
+        val kn = keyName ?: return ParsedKey.Error("modifier combo needs a key, e.g. CTRL+A")
+        val usage = keyUsage ?: return ParsedKey.Error("unknown key '$kn'")
+        return ParsedKey.Ok(PayloadKey(usage, modifiers))
     }
 
     /** Decimal or `0x`-prefixed usage; null when out of range or not a number. */

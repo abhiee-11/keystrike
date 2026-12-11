@@ -505,6 +505,16 @@ internal fun PayloadScreen(
                         fontSize = 11.sp,
                     )
                     Text(
+                        "RUBBER DUCKY SCRIPT COMPATIBILITY",
+                        color = PadColors.text,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    PayloadManual.duckyCompatibility.forEach { line ->
+                        Text(line, color = PadColors.secondary, fontSize = 10.sp)
+                    }
+                    Text(
                         "HOST SHORTCUTS",
                         color = PadColors.text,
                         fontSize = 11.sp,
